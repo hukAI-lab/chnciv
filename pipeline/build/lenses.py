@@ -1,26 +1,14 @@
-"""Lenses = per-hex map overlays built from county data (and land cover).
-
-Each US hex is sampled at 7 points (see world.py). A county's population is
-spread over the hexes in proportion to how many of all its sample points fall
-in each hex, so every county's people are counted exactly once. Small counties
-that no sample point hits (e.g. Manhattan, Virginia's independent cities) are
-added in full to the hex holding their centre, or to the nearest US land hex if
-that centre lies on water. Density = people ÷ the hex's land area; every other
-county lens is the mean of the counties in the hex, weighted by those people.
-"""
+"""First-screen lens skeleton and reusable lens metadata and aggregation helpers."""
 
 from __future__ import annotations
 
 import math
 from collections import Counter
 
-from ..core.geo import MapProjection
-from ..core.hexgrid import HexGrid
-from ..core.store import load_interim, load_interim_payload, write_web
-from .cities import nearest_land
+from ..core.store import load_interim_payload, write_web
 from .disasters import county_declarations
 
-REQUIRES = ["_world", "census_gazetteer", "acs_5yr", "usrc_2020", "cdc_places", "fema_declarations"]
+REQUIRES = ["_world"]
 PRODUCES = ["lenses.json"]
 
 GROUPS = [
@@ -207,127 +195,8 @@ LAND_LENSES = {
 
 
 def build() -> None:
-    world = load_interim("_world")
-    gaz = load_interim("census_gazetteer")
-    acs_payload = load_interim_payload("acs_5yr")
-    acs = acs_payload["data"]["geos"]
-    proj = MapProjection(**world["projection"])
-    grid = HexGrid(**world["grid"])
-    owner = world["owner"]
-    samples = world["county_samples"]
-    hex_area = 1.5 * math.sqrt(3) * grid.radius**2
-    state_index = {fips: i for i, fips in enumerate(world["states"])}
+    write_web("lenses.json", {"vintage": None, "groups": [], "lenses": []})
 
-    total_hits = Counter(k for s in samples for k in s if k >= 0)
-
-    county = []  # aligned with world["counties"]
-    for geoid in world["counties"]:
-        rec = acs.get("0500000US" + geoid, {})
-        pop = rec.get("B01003_001")
-        county.append(
-            {"geoid": geoid, "pop": pop, **{lid: f(rec) for lid, (f, _) in COUNTY_LENSES.items()}}
-            if pop is not None
-            else None
-        )
-
-    # Unsampled counties go to the hex holding their centre (moved onto US land if needed).
-    small_by_cell: dict[int, list[int]] = {}
-    moved, lost = [], []
-    for k, c in enumerate(county):
-        if not c or total_hits[k]:
-            continue
-        g = gaz["counties"].get(c["geoid"])
-        if not g:
-            lost.append(c["geoid"])
-            continue
-        x, y = proj(g["lon"], g["lat"])
-        cell = grid.cell_at(x, y)
-        if cell < 0 or not samples[cell]:
-            cell = nearest_land(grid, owner, max(cell, 0), x, y, state_index.get(c["geoid"][:2], -1))
-            moved.append(g["name"])
-        if cell < 0:
-            lost.append(c["geoid"])
-            continue
-        small_by_cell.setdefault(cell, []).append(k)
-
-    people = [None] * grid.size
-    weights: list[list[tuple[int, float]]] = [[] for _ in range(grid.size)]
-    density = [None] * grid.size
-    for i, s in enumerate(samples):
-        if not s:
-            continue
-        parts = [(k, county[k]["pop"] * hits / total_hits[k]) for k, hits in Counter(x for x in s if x >= 0).items() if county[k]]
-        parts += [(k, county[k]["pop"]) for k in small_by_cell.get(i, [])]
-        land = sum(1 for x in s if x >= 0) or 1  # a hex whose samples all miss counties still counts its centre
-        weights[i] = parts
-        if parts:
-            people[i] = sum(p for _, p in parts)
-            density[i] = round(people[i] / (hex_area * land / len(s)), 2)
-
-    total_counties = sum(c["pop"] for c in county if c)
-    total_hexes = sum(p for p in people if p)
-    print(f"    population on hexes {total_hexes:,.0f} of {total_counties:,.0f} ({total_hexes / total_counties:.4%})")
-    if moved:
-        print(f"    {len(moved)} unsampled counties moved off water: {', '.join(moved)}")
-    if lost:
-        print(f"    {len(lost)} counties not placed: {', '.join(lost)}")
-
-    lenses = [
-        {
-            "id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "👥",
-            "unit": "people / km²", "format": "int", "scale": "log", 
-            "ramp": ["#1b1035", "#4b2377", "#9a3b8a", "#e0645e", "#f9b24a", "#fff3a8"], "higher_is": "neutral",
-            "source": "acs_5yr",
-            "description": "Residents per km² of land. Each county's population (ACS B01003) is spread over its "
-            "hexes in proportion to how much of the county each hex covers.",
-            "values": density,
-        }
-    ]
-    for lid, (_, meta) in COUNTY_LENSES.items():
-        values = [None] * grid.size
-        for i, parts in enumerate(weights):
-            vals = [(county[k][lid], p) for k, p in parts if county[k][lid] is not None]
-            wsum = sum(p for _, p in vals)
-            if wsum:
-                v = sum(v * p for v, p in vals) / wsum
-                values[i] = round(v, 4) if meta["format"] == "pct" else round(v, 1 if v < 1000 else 0)
-        lenses.append({"id": lid, **meta, "source": "acs_5yr", "values": values})
-
-    pct = world.get("pct")
-    if pct:
-        cover = world.get("cover") or [1] * grid.size  # cover 0 = no land-cover samples: no data, not 0%
-        for lid, (keys, meta) in LAND_LENSES.items():
-            values = [
-                round(sum(pct[k][i] for k in keys) / 100, 2) if owner[i] >= 0 and cover[i] else None
-                for i in range(grid.size)
-            ]
-            lenses.append(
-                {
-                    "id": lid, "group": "land", **meta, "unit": "share of land", "format": "pct",
-                    "scale": "linear", "higher_is": "neutral", "source": "nlcd", "values": values,
-                }
-            )
-    else:
-        print("    _world has no land-cover shares (pct) yet: land lenses skipped")
-
-    lenses += community_lenses(world["counties"], county, weights, acs)
-
-    for lens in lenses:
-        if "domain" in lens:  # fixed by the lens itself (categorical, or a clamped scale)
-            continue
-        lens["domain"] = percentile_domain(lens["values"], lens["scale"] == "log")
-        lens["description"] += DOMAIN_NOTE
-
-    groups = [g for g in GROUPS if any(l["group"] == g["id"] for l in lenses)]
-    write_web("lenses.json", {"vintage": acs_payload["vintage"], "groups": groups, "lenses": lenses})
-
-
-# ---------------------------------------------------------------- faith, wellbeing, disaster and veteran lenses
-#
-# Faith (2020 U.S. Religion Census), Wellbeing (id amenities; CDC PLACES), Disasters (OpenFEMA) and Veterans (ACS).
-# They are appended after the land lenses so the existing lenses keep their positions. Each county value
-# is spread to hexes exactly like the lenses above (population-weighted over the hex's county parts).
-# The county formulas live here so counties.json computes the identical numbers.
 
 FAITH_CATEGORIES = [
     {"id": "evangelical", "name": "Evangelical Protestant", "color": "#c8643b",
@@ -506,6 +375,8 @@ def check(web_dir) -> list[tuple[str, str]]:
     if not path.exists():
         return [("NOTE", "lenses.json missing (pipeline.check reports it)")]
     doc = json.loads(path.read_text())
+    if doc.get("lenses") == []:
+        return [("NOTE", "Phase 1 has no statistical lenses")]
     by_id = {l.get("id"): l for l in doc.get("lenses", []) if isinstance(l, dict)}
     out = []
     expect = {"faith": "usrc_2020", "faith_tradition": "usrc_2020", "amenities": "cdc_places",

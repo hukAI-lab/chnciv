@@ -372,14 +372,14 @@ function speckle(g, S, r, n, dark, light) {
 
 // Albers equal-area conic of the pipeline (pipeline/core/geo.py Albers + MapProjection); keep in sync.
 const RAD = Math.PI / 180;
-const ALBERS = (() => {
-  const RE = 6371.0088, p1 = 29.5 * RAD, p2 = 45.5 * RAD, p0 = 37.5 * RAD;
+function albers({lat1 = 25, lat2 = 47, lat0 = 35, lon0 = 105}) {
+  const RE = 6371.0088, p1 = lat1 * RAD, p2 = lat2 * RAD;
   const n = (Math.sin(p1) + Math.sin(p2)) / 2;
   const c = Math.cos(p1) ** 2 + 2 * n * Math.sin(p1);
-  return { RE, n, c, rho0: (RE * Math.sqrt(c - 2 * n * Math.sin(p0))) / n, lon0: -96 };
-})();
-// The shipped grid's projection (data/interim/_world.json), used when world.json does not carry `projection`.
-const SHIPPED_PROJ = { min_x: -2350.109311515341, max_y: 1559.2228881834299, margin: 200, grid: [25, 117, 90] };
+  return { RE, n, c, rho0: RE * Math.sqrt(c - 2 * n * Math.sin(lat0 * RAD)) / n, lon0 };
+}
+// Compatibility for a shipped grid lacking projection metadata; galleries have no geographic origin.
+const SHIPPED_PROJ = { min_x: -2619.2048605827526, max_y: 2187.8400967838634, margin: 200, grid: [25, 122, 120] };
 const geoTables = new WeakMap();
 
 function geoTable(w) {
@@ -388,7 +388,7 @@ function geoTable(w) {
     const raw = w.raw, g = w.grid, sp = SHIPPED_PROJ;
     const p = raw.projection
       || (raw.margin === sp.margin && g.R === sp.grid[0] && g.cols === sp.grid[1] && g.rows === sp.grid[2] ? sp : null);
-    t = p ? { p, lon: new Float32Array(g.size).fill(NaN), lat: new Float32Array(g.size) } : null;
+    t = p ? { p, albers: albers(p), lon: new Float32Array(g.size).fill(NaN), lat: new Float32Array(g.size) } : null;
     geoTables.set(w, t);
   }
   return t;
@@ -398,7 +398,7 @@ function geoTable(w) {
 function geo(w, i) {
   const t = geoTable(w);
   if (t && Number.isNaN(t.lon[i])) {
-    const { RE, n, c, rho0, lon0 } = ALBERS;
+    const { RE, n, c, rho0, lon0 } = t.albers;
     const X = w.grid.cx(i) + t.p.min_x - t.p.margin, Y = t.p.max_y + t.p.margin - w.grid.cy(i);
     const dy = rho0 - Y, rho = Math.hypot(X, dy);
     const s = (c - ((rho * n) / RE) ** 2) / (2 * n);
@@ -408,28 +408,28 @@ function geo(w, i) {
   return t;
 }
 
-/** Colorado Plateau (canyon country): the only place mesas and buttes are drawn. */
+/** Loess Plateau and Hexi tablelands: the only place mesas and buttes are drawn. */
 function onPlateau(w, i) {
   const e = w.raw.elev[i];
-  if (e < 1400 || e > 2400) return false; // tablelands, not the high ranges or the low desert
+  if (e < 1000 || e > 2300) return false; // tablelands, not the high ranges or the low desert
   const t = geo(w, i);
   if (!t) return hash01(i, 97) < 0.5; // synthetic worlds (the dev gallery): some high desert
   const lon = t.lon[i], lat = t.lat[i];
-  return lat > 35.8 && lat < 38.6 && lon > -112.6 && lon < -107.8;
+  return lat >= 34.5 && lat <= 39.8 && lon >= 100.5 && lon <= 111.5;
 }
 
-/** The Great Basin (Nevada, western Utah, eastern Oregon and California): basin-and-range country. */
+/** Northwestern desert basins and the Alashan Gobi. */
 function inGreatBasin(w, i) {
   const t = geo(w, i);
   if (!t) return false;
   const lon = t.lon[i], lat = t.lat[i];
-  return lat > 36.2 && lat < 43.6 && lon > -120.3 && lon < -111.8;
+  return lat >= 36 && lat <= 46.8 && lon >= 75 && lon <= 104.5 && w.raw.elev[i] < 3500;
 }
 
-/** Centre-pivot irrigation belongs to the dry High Plains and the West (west of ~98°W). */
+/** Irrigated oases and farms in the dry northwest. */
 function pivotCountry(w, i) {
   const t = geo(w, i);
-  return !t || t.lon[i] < -98;
+  return !t || t.lon[i] < 107.5;
 }
 
 // --- 2. cropland patchwork ----------------------------------------------------------------------------------------
@@ -448,14 +448,14 @@ function isFieldCell(w, i, Rpx) {
 /** Field orientation region of a cell: {key, ang (rad), ox, oy (km pattern offset)}. */
 function fieldRegion(w, i) {
   const t = geo(w, i);
-  if (t && t.lon[i] < -82.5) {
-    // Township-and-range country: fields squared to the meridians. Rotating north by the Albers convergence
+  if (t && (t.lat[i] > 42 || t.lon[i] < 90)) {
+    // Northern farm districts: fields squared to the meridians. Rotating north by the Albers convergence
     // n·(lon − lon0) per 3° band keeps them aligned with the real section lines.
-    const band = Math.floor((t.lon[i] + 130) / 3);
-    const lonMid = band * 3 - 130 + 1.5;
-    return { key: `p${band}`, ang: -ALBERS.n * (lonMid - ALBERS.lon0) * RAD, ox: band * 37.3, oy: band * 23.9 };
+    const band = Math.floor((t.lon[i] - t.albers.lon0) / 3);
+    const lonMid = band * 3 + t.albers.lon0 + 1.5;
+    return { key: `p${band}`, ang: -t.albers.n * (lonMid - t.albers.lon0) * RAD, ox: band * 37.3, oy: band * 23.9 };
   }
-  // Metes-and-bounds country (or no projection): an irregular direction per ~280 km region.
+  // Traditional fields (or no projection): an irregular direction per ~280 km region.
   const bx = Math.floor(w.grid.cx(i) / 280), by = Math.floor(w.grid.cy(i) / 280);
   const id = bx * 7919 + by * 104729;
   const ang = [-0.42, -0.2, 0.12, 0.3, 0.52, -0.08][Math.floor(hash01(id, 5) * 6)];
@@ -675,8 +675,11 @@ function planCell(env, i) {
   // Snow from absolute height: the highest sample in the hex (world.json elev_max) catches ranges like the Sierra
   // Nevada whose mean is held down by their valleys. Arid ranges stay bare below ~3200 m.
   const emax = w.raw.elev_max ? w.raw.elev_max[i] : elev;
-  const snowy = cv === COVER.ICE || rel === 3 || (desert ? elev > 3000 || emax > 3200 : elev > 2400 || emax > 3000);
-  const alpine = rel === 3 || (rel === 2 && emax > 3500); // the tallest summits get the big snow-capped peak
+  const t = geo(w, i), tibet = t && t.lat[i] < 36.5 && t.lon[i] < 103;
+  const snowMean = tibet ? (desert ? 4800 : 4400) : (desert ? 3400 : 2800);
+  const snowMax = tibet ? (desert ? 5200 : 4900) : (desert ? 3800 : 3400);
+  const snowy = cv === COVER.ICE || rel === 3 || elev > snowMean || emax > snowMax;
+  const alpine = rel === 3 || (rel === 2 && emax > (tibet ? 5300 : 4000));
   const near = atLeast(lod, "near"), mid = atLeast(lod, "mid"), close = lod === "close";
   const c = { w, i, h, vary, up, rel, cv, elev, alpine, isForest, forestPct, desert, snowy, near, lod, city, bridges: env.bridges };
 

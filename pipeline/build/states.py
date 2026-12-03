@@ -1,29 +1,17 @@
-"""States: the same economic profile as a city (ACS 1-year + BEA GDP), ranks, and a label anchor.
-
-Also land-cover shares over the state's hexes and the MW of the power plants mapped in resources.json
-(only the sites above each type's threshold, so not the state's total capacity).
-
-Ranks are among the lower 48 + DC (1 = largest). The label anchor is the state's
-"pole of inaccessibility" on the hex map (the hex farthest from the border, by hex
-steps, or one nearly as deep that fits a bigger name), turned along the state's long axis
-when that helps, and sized to fit the run of the state's own hexes through the anchor.
-`size` assumes ~0.6 em per character; for very small states (RI, DE) the 14 km minimum
-can exceed the state, so the frontend should still clamp or hide those labels.
-"""
+"""Province label anchors, measured land shares and empty economic profiles."""
 
 from __future__ import annotations
 
-import json
 import math
 from collections import deque
 
 from ..core.hexgrid import HexGrid
-from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
-from .growth import Growth
-from .yields import YIELDS, economy, gdp_profile
+from .cities import empty_economy
+from ..core.geo import MapProjection
+from .yields import YIELDS
 
-REQUIRES = ["_world", "census_boundaries", "acs_1yr", "bea_gdp", "pep_population", "resources.json"]
+REQUIRES = ["_world", "cn_boundaries"]
 PRODUCES = ["states.json"]
 
 MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, map km
@@ -113,11 +101,6 @@ def label_anchor(grid: HexGrid, owner: list[int], s: int, name: str) -> dict | N
 
 
 PCT_KEYS = ["forest", "crop", "pasture", "grass", "shrub", "wetland", "developed"]
-ENERGY_NOTE = ("Only the power plants and wind/solar/battery clusters mapped as resources, each above its type's "
-               "size threshold (e.g. gas plants of 1,500 MW or more), are counted: this is not the state's total "
-               "generating capacity.")
-
-
 def land_shares(world: dict, s: int) -> dict | None:
     """Mean world `pct` (0..100) over the state's cells with land-cover samples, as 0..1 fractions."""
     pct, cover, owner = world.get("pct"), world.get("cover"), world["owner"]
@@ -129,68 +112,19 @@ def land_shares(world: dict, s: int) -> dict | None:
     return {k: round(sum(pct[k][i] for i in cells) / len(cells) / 100, 3) for k in PCT_KEYS}
 
 
-def energy_by_state() -> dict[str, dict] | None:
-    """abbr → {unit, total, by_type, sites, note} summed from resources.json items of every MW type
-    (states without a mapped site get zeros under "", the default row); None if resources.json is not built."""
-    path = WEB_DATA / "resources.json"
-    if not path.exists():
-        return None
-    res = json.loads(path.read_text())
-    mw_types = [t["id"] for t in res["types"] if t["unit"] == "MW"]
-    mw: dict[str, dict] = {}
-    sites: dict[str, dict] = {}
-    for it in res["items"]:
-        if it["type"] in mw_types and it.get("state"):
-            mw.setdefault(it["state"], dict.fromkeys(mw_types, 0))[it["type"]] += it["value"] or 0
-            sites.setdefault(it["state"], dict.fromkeys(mw_types, 0))[it["type"]] += 1
-    out = {}
-    for abbr in ["", *mw]:
-        by_type = {k: round(v) for k, v in mw.get(abbr, dict.fromkeys(mw_types, 0)).items()}
-        out[abbr] = {"unit": "MW", "total": sum(by_type.values()), "by_type": by_type,
-                     "sites": sites.get(abbr, dict.fromkeys(mw_types, 0)), "note": ENERGY_NOTE}
-    return out
-
-
 def build() -> None:
     world = load_interim("_world")
-    acs_all = load_interim("acs_1yr")
-    acs = acs_all["geos"]
-    growth = Growth(load_interim("pep_population"), acs_all["year"])  # Census estimates, see growth.py
-    bea = load_interim("bea_gdp")
+    meta = {s["fips"]: s for s in load_interim("cn_boundaries")["states"]}
+    proj = MapProjection(**world["projection"])
     grid = HexGrid(**world["grid"])
-    owner = world["owner"]
-    names = {s["fips"]: s for s in load_interim("census_boundaries")["states"]}
-
-    energy = energy_by_state()
-    if energy is None:
-        print("    resources.json not built yet: energy left null")
-    states = []
+    rows = []
     for i, fips in enumerate(world["states"]):
-        meta = names.get(fips, {"abbr": None, "name": fips})
-        rec = acs.get("0400000US" + fips, {})
-        econ = economy(rec, gdp_profile(bea["states"].get(fips), bea["year"]))
-        states.append(
-            {
-                "fips": fips,
-                "abbr": meta["abbr"],
-                "name": meta["name"],
-                **econ,
-                "growth": growth.state(fips),
-                "growth_years": growth.years,
-                "ranks": {},
-                "label": label_anchor(grid, owner, i, meta["name"]),
-                "land": land_shares(world, i),
-                "energy": dict(energy.get(meta["abbr"]) or energy[""]) if energy is not None else None,
-            }
-        )
-    for y in YIELDS:
-        key = y["key"]
-        ranked = sorted((s for s in states if s["yields"][key] is not None), key=lambda s: -s["yields"][key])
-        for r, s in enumerate(ranked, 1):
-            s["ranks"][key] = r
-        for s in states:
-            s["ranks"].setdefault(key, None)
-    write_web("states.json", states)
-    no_label = [s["abbr"] for s in states if not s["label"]]
-    print(f"    {len(states)} states" + (f"; no hexes (no label anchor): {', '.join(no_label)}" if no_label else ""))
-
+        s = meta[fips]
+        label = label_anchor(grid, world["owner"], i, s["short_name"])
+        if label is None:
+            x, y = proj(*s["center"])
+            label = {"x": x, "y": y, "angle": 0, "size": MIN_LABEL_KM}
+        rows.append({"fips": fips, "name": s["name"], "abbr": s["abbr"], "label": label,
+                     "land": land_shares(world, i), "energy": None, **empty_economy(),
+                     "ranks": {y["key"]: None for y in YIELDS}})
+    write_web("states.json", rows)

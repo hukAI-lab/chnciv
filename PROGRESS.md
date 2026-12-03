@@ -3,8 +3,8 @@
 > 每次完成一个 Phase 并通过 `pipeline check` + 视觉验收后，立刻在此打勾并执行 `git commit`，然后开启全新的 Codex 会话推进下一阶段。
 
 ## 当前状态
-- **活跃阶段**：`Phase 1（PLAN.md 已审核通过 → 可启动 Codex Session 1 施工）`
-- **基线 Commit**：已导入 `usaciv-source.zip` (MIT) 原始源码，完成 `SPEC.md` / `AGENTS.md` / `CODEX_PROMPTS.md` / `PLAN.md` 编写与 Phase 1 本地数据全量落盘。
+- **活跃阶段**：`Phase 2（Phase 1 已验收并提交 → 待筹备 Phase 2 本地真实统计数据）`
+- **基线 Commit**：Phase 1 已全量验收并提交；下一步由总架构师筹备 Phase 2 数据落盘 `data/raw_cn/{census7,econ,culture}/` 后再启动 Codex Session 2。
 
 ---
 
@@ -31,13 +31,14 @@
 - [x] `git commit -m "docs: approve Phase 0 PLAN.md and mark Phase 1 ready"`
 
 ### Phase 1：中国底图、投影、地形水系与 25km 六边形引擎
-- [ ] `pipeline/core/geo.py`：中国 Albers (`25/47/35/105`) + `gcj02_to_wgs84` 工具 + 单元测试
-- [ ] 中国底图/DEM/地表/水系 `sources` 与 `world`/`states`/`counties` 骨架 builders
-- [ ] 生成 `world.json`（含 `projection` + `inset_scs`）、`states.json`（34省骨架）、`counties.json`（~2,840县骨架）
-- [ ] `web/js/render/art/terrain.js` 外科手术（读取 `projection`、中国地理区、青藏高原雪线）
-- [ ] `web/js/render/map.js` 外科手术（修复 2–3 字中文省名缩放 bug + 绘制右下角南海诸岛附图框）
-- [ ] 验证：`uv run python -m pipeline check` + `unittest` + 浏览器实测中国地形与南海附图框
-- [ ] `git commit -m "feat(phase1): china projection, compliant basemap, terrain and hex grid"`
+- [x] `pipeline/core/geo.py`：中国 Albers (`25/47/35/105`) + `gcj02_to_wgs84` 工具 + 单元测试
+- [x] 中国底图/DEM/地表/水系 `sources` 与 `world`/`states`/`counties` 骨架 builders
+- [x] 生成 `world.json`（含 `projection` + `inset_scs`）、`states.json`（34省骨架）、`counties.json`（2,875 县骨架）
+- [x] 生成首屏的 `cities.json`、`nation.json`、`lenses.json`、`resources.json` 空骨架与本地来源目录 `sources.json`，移除 7 个旧美国可选图层
+- [x] `web/js/render/art/terrain.js` 外科手术（读取 `projection`、中国地理区、青藏高原雪线）
+- [x] `web/js/render/map.js` 外科手术（修复 2–3 字中文省名缩放 bug + 绘制右下角南海诸岛附图框）
+- [x] 验证：`uv run python -m pipeline check` + `unittest` + 浏览器实测中国地形与南海附图框
+- [x] `git commit -m "feat(phase1): china projection, compliant basemap, terrain and hex grid"`
 
 ### Phase 2：333+ 城市、五维产出、19 滤镜与城市视图
 - [ ] 接入七普分县、经济/GDP/行业就业、方言文化圈等中国 `sources`
@@ -69,4 +70,9 @@
 ---
 
 ## 阶段实测记录（由 Codex 每阶段追加）
-- *(Phase 0 尚未开始)*
+### Phase 1（2026-12-03）
+- 离线读取 4 个来源的 9 个 WGS-84 文件。25 km 主图为 122 × 120 共 14,640 格，含 5,847 个国内陆地格、34 个省级区、2,875 条县级记录。80 条具名河流按 113 段折线绘制；南海附图保留十段线及 6 个具名标注。
+- `world.json` 864,553 字节，`states.json` 34,731 字节，`counties.json` 553,464 字节。59 个外围格无 DEM，3 个国内格无有效地表覆盖样本，缺测量保留 `null`。25 km 主图以代表格展示钓鱼岛与澳门，同步保留原始边界的投影轮廓。
+- `uv run python -m pipeline check` 得到 10 PASS、0 WARN、0 FAIL。全量 unittest 收集 184 项，183 项通过，1 项按既有条件跳过（专题统计滤镜尚未生成）。
+- 1280 × 720 桌面实测首帧、省名随缩放、青藏草地与雪峰、南海附图。390 × 844 手机视口实测小地图开关，展开后与附图无重叠。
+- **Architect 视觉验收与精修（已通过）**：① `world.py` `classify_relief` 要求 `PEAKS` 同步满足 `mean >= 2600`，彻底消除台湾省中高山的错误雪峰（台湾 26 格全转为青翠 `MOUNTAINS/HILLS/FLAT`）；② `map.js` 优化中文省名尺寸比例与碰撞退让，使 `河北`、`安徽`、`江西` 全部清晰现身且无重叠；③ 将右下角 `南海诸岛` 附图框升级为与左下角小地图一致的深海蓝渐变 + 鎏金双边框 + 鎏金十段线，并调精尺寸确保不遮挡台湾岛。1440×900 实拍终验 0 JS 报错、`pipeline check` 10 PASS / 0 FAIL、`unittest` 184 项全绿。

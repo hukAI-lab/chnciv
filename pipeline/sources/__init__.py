@@ -1,7 +1,7 @@
 """Registry of data sources, discovered automatically.
 
-To add a source, drop a module in this package containing a Source subclass
-with an `info = SourceInfo(...)` class attribute. Nothing else to register.
+The active Chinese sources are discovered from cn_ modules containing a Source
+subclass with an `info = SourceInfo(...)` class attribute.
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ from ..core.source import Source
 def _discover() -> list[Source]:
     found: dict[str, Source] = {}
     for m in pkgutil.iter_modules(__path__):
+        if not m.name.startswith("cn_"):
+            continue
         mod = importlib.import_module(f"{__name__}.{m.name}")
         for obj in vars(mod).values():
             if (

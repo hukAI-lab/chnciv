@@ -220,6 +220,7 @@ export function drawStatic(ctx, vp, w, opts) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (opts.labels !== false) drawStateLabels(ctx, vp, w, Rpx);
   lap("labels");
+  if (w.raw.inset_scs && opts.app?.requestDraw && !opts.snapshot) observeInsetLayout(opts.app);
   upTo(Infinity);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -586,9 +587,11 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     let a = stateLabelAlpha(lbl, Rpx, s);
     if (a < 0.02) continue;
     let px = Math.min(lbl.size * s, 110);
-    const abbr = lbl.text.length <= 3;
+    const han = /\p{Script=Han}/u.test(lbl.text);
+    const abbr = cells[lbl.state] < 28;
+    if (han && !abbr) px = Math.min(px * 0.78, 76);
     if (abbr) {
-      // Small states (DE, RI, CT, NJ, MD, DC...): a modest postal code that must fit the state on screen.
+      // Small provinces and SARs: a compact label that must fit the state on screen.
       const extent = Math.sqrt(cells[lbl.state] || 1) * Rpx * 1.6;
       px = Math.min(px, 15, extent * 0.42);
       if (px < 9) continue;
@@ -597,19 +600,32 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     const sx = (lbl.x - vp.x0) * s, sy = (lbl.y - vp.y0) * s;
     if (sx < -600 || sy < -200 || sx > vp.cssW + 600 || sy > vp.cssH + 200) continue;
     // Axis-aligned box of the rotated text (approximate width from the em estimate).
-    const tw = px * (lbl.text.length * 0.78 + LABEL_SPACING * (lbl.text.length - 1)), th = px * 0.8;
+    const glyphWidth = han ? 1 : 0.78;
     const c = Math.abs(Math.cos(lbl.angle)), sn = Math.abs(Math.sin(lbl.angle));
-    const bw = (tw * c + th * sn) / 2, bh = (tw * sn + th * c) / 2;
-    const box = [sx - bw, sy - bh, sx + bw, sy + bh];
-    if (placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3])) continue;
+    const boxFor = (size) => {
+      const tw = size * (lbl.text.length * glyphWidth + (abbr ? 0.12 : LABEL_SPACING) * (lbl.text.length - 1)) * (han ? 0.82 : 0.9);
+      const th = size * (han ? 0.72 : 0.78);
+      const bw = (tw * c + th * sn) / 2, bh = (tw * sn + th * c) / 2;
+      return [sx - bw, sy - bh, sx + bw, sy + bh];
+    };
+    const hits = (b) => placed.some((p) => b[0] < p[2] && p[0] < b[2] && b[1] < p[3] && p[1] < b[3]);
+    let box = boxFor(px);
+    for (const k of [0.76, 0.78]) {
+      if (!hits(box) || abbr) break;
+      px *= k;
+      if (px < 8.5) break;
+      box = boxFor(px);
+    }
+    if (px < 8.5 || hits(box)) continue;
     placed.push(box);
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(lbl.angle);
-    ctx.font = `${abbr ? "bold " : ""}${px.toFixed(1)}px ${LABEL_FONT}`;
-    ctx.lineWidth = Math.max(abbr ? 2.5 : 1.5, px * 0.07);
-    ctx.strokeStyle = `rgba(25,18,10,${(abbr ? 0.6 : 0.45) * a})`;
-    ctx.fillStyle = `rgba(255,246,222,${(abbr ? 0.8 : 0.72) * a})`;
+    const fontFamily = han ? `${LABEL_FONT}, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", SimSun, serif` : LABEL_FONT;
+    ctx.font = `${abbr ? "bold " : ""}${px.toFixed(1)}px ${fontFamily}`;
+    ctx.lineWidth = Math.max(abbr ? 2.5 : 1.8, px * 0.085);
+    ctx.strokeStyle = `rgba(22,16,9,${(abbr ? 0.68 : 0.56) * a})`;
+    ctx.fillStyle = `rgba(255,246,222,${(abbr ? 0.86 : 0.78) * a})`;
     const gap = px * (abbr ? 0.12 : LABEL_SPACING);
     if (spaced) {
       ctx.letterSpacing = `${gap.toFixed(1)}px`;
@@ -682,6 +698,116 @@ export function drawOverlay(ctx, cam, w, state, now = performance.now()) {
     ctx.lineWidth = 2 / s;
     ctx.stroke();
   }
+  if (w.raw.inset_scs) drawScsInset(ctx, cam, w.raw.inset_scs);
+}
+
+const observedInsetApps = new WeakSet();
+
+function observeInsetLayout(app) {
+  if (observedInsetApps.has(app)) return;
+  observedInsetApps.add(app);
+  // The mobile minimap can open without a camera event. Redraw the fixed inset
+  // as soon as that control (or the lens dock) changes size.
+  const observer = new ResizeObserver(() => app.requestDraw());
+  for (const id of ["minimap-wrap", "lens-dock"]) {
+    const element = document.getElementById(id);
+    if (element) observer.observe(element);
+  }
+}
+
+// Screen-space overlay: the terrain cache extends past the viewport and moves during pans.
+export function drawScsInset(ctx, cam, inset) {
+  const pad = 8;
+  const h = Math.min(182, Math.max(128, cam.h * 0.215));
+  const w = Math.min(134, Math.max(96, h * 0.73));
+  const x = cam.w - w - pad;
+  let bottom = cam.h - pad;
+  if (ctx.canvas.id === "map") {
+    const canvasRect = ctx.canvas.getBoundingClientRect();
+    for (const id of ["lens-dock", "minimap-wrap", "btn-minimap"]) {
+      const box = document.getElementById(id)?.getBoundingClientRect();
+      if (box?.width && box.right > canvasRect.left + x && box.left < canvasRect.right) {
+        bottom = Math.min(bottom, box.top - canvasRect.top - pad);
+      }
+    }
+  }
+  const scale = Math.min((w - 22) / inset.width, (h - 38) / inset.height);
+  const ox = (w - inset.width * scale) / 2;
+  const dpr = ctx.canvas.width / cam.w;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, dpr * x, dpr * (bottom - h));
+  // Civ-style dark ocean & burnished-gold frame matching the minimap and panels.
+  ctx.shadowColor = "rgba(0,0,0,0.55)";
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  const ocean = ctx.createLinearGradient(0, 0, 0, h);
+  ocean.addColorStop(0, "rgba(22, 50, 79, 0.96)");
+  ocean.addColorStop(1, "rgba(13, 32, 54, 0.97)");
+  ctx.fillStyle = ocean;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, 6);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.strokeStyle = "rgba(201, 164, 92, 0.72)";
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(236, 208, 142, 0.25)";
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.roundRect(3.5, 3.5, w - 7, h - 7, 3.5);
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '600 12px "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", SimSun, serif';
+  ctx.fillStyle = "rgba(0,0,0,0.65)";
+  ctx.fillText("南海诸岛", w / 2, 16);
+  ctx.fillStyle = "#ecd08e";
+  ctx.fillText("南海诸岛", w / 2, 15);
+  for (const [id, rings] of Object.entries(inset.rings)) {
+    ctx.beginPath();
+    for (const ring of rings) {
+      ring.forEach(([px, py], i) => {
+        if (i === 0) ctx.moveTo(ox + px * scale, 26 + py * scale);
+        else ctx.lineTo(ox + px * scale, 26 + py * scale);
+      });
+      ctx.closePath();
+    }
+    if (id === "nine_dash_line") {
+      ctx.fillStyle = "#dfc07b";
+      ctx.strokeStyle = "#dfc07b";
+      ctx.lineWidth = 1.35;
+      ctx.fill("evenodd");
+      ctx.stroke();
+    } else {
+      ctx.save();
+      ctx.strokeStyle = "rgba(62, 148, 196, 0.42)";
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "#7a9854";
+      ctx.strokeStyle = "#486332";
+      ctx.lineWidth = 0.8;
+      ctx.fill("evenodd");
+      ctx.stroke();
+    }
+  }
+  ctx.font = '10px "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", SimSun, serif';
+  ctx.lineJoin = "round";
+  for (const {id, name, point} of inset.labels) {
+    const px = ox + point[0] * scale, py = 26 + point[1] * scale;
+    ctx.fillStyle = "#ecd08e";
+    ctx.fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
+    const left = id === "xisha", right = id === "huangyan";
+    const labelX = left ? 8 : right ? w - 10 : Math.max(28, Math.min(w - 28, px));
+    const dy = id === "zhongsha" ? 11 : left || right ? -8 : -7;
+    ctx.textAlign = left ? "left" : right ? "right" : "center";
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "rgba(10, 22, 36, 0.88)";
+    ctx.strokeText(name, labelX, py + dy);
+    ctx.fillStyle = "#efe4c6";
+    ctx.fillText(name, labelX, py + dy);
+  }
+  ctx.restore();
 }
 
 let dimPath = null, dimFor = -1, dimWorld = null;

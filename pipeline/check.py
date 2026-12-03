@@ -129,14 +129,15 @@ def need_keys(r: Report, what: str, obj, keys) -> bool:
     return True
 
 
-def check_cells(r: Report, name: str, arr, n: int, lo=None, hi=None, *, kind="int") -> bool:
+def check_cells(r: Report, name: str, arr, n: int, lo=None, hi=None, *, kind="int", nullable=False) -> bool:
     """A per-cell array: length n, every value an int (or number) within [lo, hi]."""
     if not isinstance(arr, list) or len(arr) != n:
         got = len(arr) if isinstance(arr, list) else type(arr).__name__
         r.fail(f"{name}: expected {n} values, got {got}")
         return False
     test = is_int if kind == "int" else is_num
-    bad = [i for i, v in enumerate(arr) if not test(v) or (lo is not None and v < lo) or (hi is not None and v > hi)]
+    bad = [i for i, v in enumerate(arr) if not (nullable and v is None)
+           and (not test(v) or (lo is not None and v < lo) or (hi is not None and v > hi))]
     if bad:
         r.fail(f"{name}: {len(bad)} values not {kind} in [{lo}, {hi}] (cells {_sample(bad)}; e.g. {arr[bad[0]]!r})")
         return False
@@ -176,14 +177,14 @@ def check_world(r: Report, w) -> dict | None:
     owner = w.get("owner")
     ok &= check_cells(r, "world.json owner", owner, n, -2, len(states) - 1)
     ok &= check_cells(r, "world.json county", w.get("county"), n, -1, len(counties) - 1)
-    ok &= check_cells(r, "world.json elev", w.get("elev"), n)
+    ok &= check_cells(r, "world.json elev", w.get("elev"), n, nullable=True)
     if "elev_max" in w:
-        ok &= check_cells(r, "world.json elev_max", w["elev_max"], n, 0, 9000)
+        ok &= check_cells(r, "world.json elev_max", w["elev_max"], n, 0, 9000, nullable=True)
     water = w.get("water")
     if "water" in w:
         ok &= check_cells(r, "world.json water", water, n, 0, 3)
     if "relief" in w:
-        ok &= check_cells(r, "world.json relief", w["relief"], n, 0, 3)
+        ok &= check_cells(r, "world.json relief", w["relief"], n, 0, 3, nullable=True)
     if "cover" in w:
         ok &= check_cells(r, "world.json cover", w["cover"], n, 0, len(COVER_KEYS) - 1)
     owner_ok = isinstance(owner, list) and len(owner) == n and all(is_int(v) for v in owner)
@@ -207,14 +208,14 @@ def check_world(r: Report, w) -> dict | None:
     if "pct" in w:
         if need_keys(r, "world.json pct", pct, PCT_KEYS):
             for k in PCT_KEYS:
-                ok &= check_cells(r, f"world.json pct.{k}", pct[k], n, 0, 100)
+                ok &= check_cells(r, f"world.json pct.{k}", pct[k], n, 0, 100, nullable=True)
             if owner_ok and all(isinstance(pct[k], list) and len(pct[k]) == n for k in PCT_KEYS):
                 over = [i for i in range(n) if sum(pct[k][i] or 0 for k in PCT_KEYS if is_num(pct[k][i])) > 100 + len(PCT_KEYS)]
                 outside = [i for i in range(n) if owner[i] < 0 and any(pct[k][i] for k in PCT_KEYS)]
                 if over:
                     r.fail(f"world.json pct: {len(over)} cells sum above 100% (cells {_sample(over)})")
                 if outside:
-                    r.fail(f"world.json pct: {len(outside)} non-US cells have non-zero land-cover shares (must be 0)")
+                    r.fail(f"world.json pct: {len(outside)} non-domestic cells have non-zero land-cover shares (must be 0)")
 
     tables = w.get("tables")
     if "tables" in w and need_keys(r, "world.json tables", tables, ["water", "relief", "cover"]):
@@ -459,8 +460,8 @@ def check_nation(r: Report, nat) -> list[str]:
     if not need_keys(r, "nation.json", nat, ["vintage", "year", "gdp_vintage", "nation", "yields", "industries"]):
         return [y.get("key") for y in nat.get("yields", []) if isinstance(y, dict)] if isinstance(nat, dict) else YIELD_KEYS
     fails_before = r.count("FAIL")
-    if not isinstance(nat["vintage"], str) or not is_int(nat["year"]):
-        r.fail("nation.json: vintage must be a string and year an int")
+    if not isinstance(nat["vintage"], str) or (nat["year"] is not None and not is_int(nat["year"])):
+        r.fail("nation.json: vintage must be a string and year an int or null")
     if nat["gdp_vintage"] is not None and not isinstance(nat["gdp_vintage"], str):
         r.fail("nation.json: gdp_vintage must be a string or null")
     keys = []
@@ -469,8 +470,8 @@ def check_nation(r: Report, nat) -> list[str]:
                          ["key", "icon", "emoji", "label", "color", "unit", "description"]):
             continue
         keys.append(y["key"])
-        if y["unit"] not in ("workers", "usd") or not COLOR.match(str(y["color"])):
-            r.fail(f"nation.json yield {y['key']}: unit must be workers|usd and color #hex")
+        if y["unit"] not in ("workers", "usd", "cny") or not COLOR.match(str(y["color"])):
+            r.fail(f"nation.json yield {y['key']}: unit must be workers|usd|cny and color #hex")
     if not isinstance(nat["industries"], dict) or not all(isinstance(v, str) for v in nat["industries"].values()):
         r.fail("nation.json: industries must be {key: label}")
     if need_keys(r, "nation.json nation", nat["nation"], ECON_KEYS):
@@ -563,7 +564,7 @@ def check_resources(r: Report, doc, ctx: dict | None, source_ids: set | None, ci
         types[t["id"]] = t
         if t["category"] not in RESOURCE_CATEGORIES or not COLOR.match(str(t["color"])):
             r.fail(f"{what}: category must be {sorted(RESOURCE_CATEGORIES)} and color #hex")
-        if source_ids is not None and t["source"] not in source_ids:
+        if source_ids is not None and t["source"] not in source_ids and (t["source"] is not None or doc["items"]):
             r.warn(f"{what}: source {t['source']!r} is not in sources.json")
     abbrs = {s.get("abbr") for s in ctx["states"] if isinstance(s, dict)} if ctx and ctx["states"] else None
     bad_type, bad_shape, outside, bad_place = Counter(), 0, 0, 0
@@ -636,7 +637,7 @@ def _check_resource_summary(r: Report, summary, types: dict, items: list) -> Non
         r.fail(f"resources.json summary {e}")
 
 
-def check_counties(r: Report, doc, ctx: dict | None, city_ids: set | None) -> None:
+def check_counties(r: Report, doc, ctx: dict | None, city_ids: set | None, digits: int = 6) -> None:
     if not need_keys(r, "counties.json", doc, ["vintage", "fields", "columns", "rows"]):
         return
     fails_before = r.count("FAIL")
@@ -670,8 +671,8 @@ def check_counties(r: Report, doc, ctx: dict | None, city_ids: set | None) -> No
                     errs[f"{k} not text"] += 1
             elif not is_num(v) or (fmt[k] == "pct" and not 0 <= v <= 1) or (k in ("population", "land_km2", "density") and v < 0):
                 errs[f"{k} out of range"] += 1
-        if not (isinstance(rec["geoid"], str) and re.fullmatch(r"\d{5}", rec["geoid"])):
-            errs["geoid not 5 digits"] += 1
+        if not (isinstance(rec["geoid"], str) and re.fullmatch(rf"[0-9]{{{digits}}}", rec["geoid"])):
+            errs[f"geoid not {digits} digits"] += 1
         if city_ids is not None and rec["cbsa"] is not None and rec["cbsa"] not in city_ids:
             errs["cbsa not a cities.json id"] += 1
     if errs:
@@ -957,7 +958,65 @@ def run_builder_checks(r: Report, web_dir: Path, checks=None) -> None:
             r._add(level, f"{name}: {msg}")
 
 
-def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None) -> Report:
+def check_china_geography(r, docs, interim, web_dir):
+    from .core.geo import MapProjection
+    from .core.hexgrid import HexGrid
+
+    w = docs["world.json"]
+    codes = "11 12 13 14 15 21 22 23 31 32 33 34 35 36 37 41 42 43 44 45 46 50 51 52 53 54 61 62 63 64 65 71 81 82".split()
+    province_ids = [s["fips"] for s in w["states"]]
+    geoids = [c["geoid"] for c in w["counties"]]
+    if sorted(province_ids) != codes or set(w["owner"]) != set(range(-2, 34)):
+        r.fail("world.json: expected all 34 Chinese provinces, neighbouring land and water")
+    if len(geoids) != 2875 or len(set(geoids)) != 2875 or any(g[:2] not in codes for g in geoids):
+        r.fail("world.json: expected 2,875 distinct Chinese county codes")
+    p = w.get("projection") or {}
+    if ([p.get(k) for k in ("lat1", "lat2", "lat0", "lon0", "margin")] != [25, 47, 35, 105, 200]
+            or not all(is_num(p.get(k)) for k in ("min_x", "max_y")) or w["grid"]["radius"] != 25):
+        r.fail("world.json: invalid China Albers or 25 km grid")
+    else:
+        proj, grid = MapProjection(**p), HexGrid(**w["grid"])
+        for lon, lat, code in [(78.8, 35.2, "65"), (92, 27.6, "54"), (120.9, 23.8, "71"), (123.47, 25.75, "71"),
+                               (110.3, 19.5, "46"), (113.55, 22.2, "82"), (114.16, 22.3, "81")]:
+            i = grid.cell_at(*proj(lon, lat))
+            o = w["owner"][i] if 0 <= i < len(w["owner"]) else -1
+            if not (is_int(o) and 0 <= o < len(province_ids) and province_ids[o] == code):
+                r.fail(f"world.json: control point {lon}, {lat} must belong to {code}")
+    inset = w.get("inset_scs") or {}
+    if (not all(is_num(inset.get(k)) and inset[k] > 0 for k in ("width", "height"))
+            or not all(inset.get("rings", {}).get(k) for k in ("nine_dash_line", "sansha", "hainan"))
+            or len(inset.get("rings", {}).get("nine_dash_line", [])) != 10
+            or {l["id"] for l in inset.get("labels", [])} != {"dongsha", "xisha", "zhongsha", "huangyan", "nansha", "zengmu"}):
+        r.fail("world.json: incomplete South China Sea inset")
+    for i, (o, c) in enumerate(zip(w["owner"], w["county"])):
+        if is_int(o) and 0 <= o < len(province_ids):
+            if not (is_int(c) and 0 <= c < len(geoids) and geoids[c][:2] == province_ids[o]):
+                r.fail(f"world.json: county outside owner province at {i}")
+                break
+    names = {rv["name"] for rv in w["rivers"]}
+    if not (60 <= len(names) <= 80 and {"长江", "黄河"} <= names):
+        r.fail("world.json: expected 60–80 named rivers including the Yangtze and Yellow River")
+    if interim:
+        samples = interim.get("county_samples", [])
+        if (interim.get("projection") != p or interim.get("counties") != geoids or interim.get("owner") != w["owner"]
+                or len(samples) != len(w["owner"]) or any(len(s) != (7 if o >= 0 else 0)
+                or any(not is_int(k) or not -1 <= k < len(geoids) for k in s) for s, o in zip(samples, w["owner"]))):
+            r.fail("_world: inconsistent county samples or projection")
+    if {s["id"] for s in docs.get("sources.json") or []} != {"cn_boundaries", "cn_dem", "cn_landcover", "cn_natural_earth"}:
+        r.fail("sources.json: expected the four local China sources")
+    if docs.get("cities.json") != [] or (docs.get("lenses.json") or {}).get("lenses") != []:
+        r.fail("Phase 1 requires empty city and lens collections")
+    resources = docs.get("resources.json") or {}
+    if resources.get("items") != [] or len(resources.get("types", [])) != 21:
+        r.fail("resources.json: expected 21 type definitions and no sites")
+    for name in ("infrastructure", "military", "wonders", "trade", "citizens", "districts", "disasters"):
+        if (web_dir / (name + ".json")).exists():
+            r.fail(f"unexpected optional layer in Phase 1: {name}.json")
+    if not r.failed:
+        r.ok(f"China geography: 34 provinces, 2875 counties, {len(names)} named rivers, ten inset dashes and six labels")
+
+
+def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None, *, phase1=False) -> Report:
     """Run every check and return the report.
 
     builder_checks_: None = discover the builder check() functions (part 3); a list of (name, fn) to run those
@@ -966,13 +1025,16 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     r = Report(quiet)
     r.section("contracts (docs/DATA_CONTRACTS.md v2)")
     docs = {name: _load(r, web_dir, name, True) for name in REQUIRED}
-    docs.update({name: _load(r, web_dir, name, False) for name in OPTIONAL})
+    docs.update({name: _load(r, web_dir, name, phase1) for name in OPTIONAL})
     ctx = check_world(r, docs["world.json"]) if docs["world.json"] is not None else None
     source_ids = check_sources(r, docs["sources.json"]) if docs["sources.json"] is not None else None
     yield_keys = check_nation(r, docs["nation.json"]) if docs["nation.json"] is not None else YIELD_KEYS
     city_ids = None
     if docs["cities.json"] is not None:
-        check_cities(r, docs["cities.json"], ctx, yield_keys)
+        if phase1 and docs["cities.json"] == []:
+            r.ok("cities.json: empty Phase 1 city list")
+        else:
+            check_cities(r, docs["cities.json"], ctx, yield_keys)
         if isinstance(docs["cities.json"], list):
             city_ids = {c.get("id") for c in docs["cities.json"] if isinstance(c, dict)}
     if docs["states.json"] is not None:
@@ -982,7 +1044,7 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     if docs["resources.json"] is not None:
         check_resources(r, docs["resources.json"], ctx, source_ids, city_ids)
     if docs["counties.json"] is not None:
-        check_counties(r, docs["counties.json"], ctx, city_ids)
+        check_counties(r, docs["counties.json"], ctx, city_ids, digits=6 if phase1 else 5)
     check_growth(r, docs)
 
     r.section("data quality")
@@ -992,6 +1054,14 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
         return r
     wi = _interim(interim_dir, "_world")
     world_interim = wi.get("data") if wi else None
+    if phase1:
+        if not r.failed:
+            check_china_geography(r, docs, world_interim, web_dir)
+        quality_rivers(r, ctx)
+        from .build import BUILDERS
+        active = [(name, mod.check) for name, mod in BUILDERS.items() if callable(getattr(mod, "check", None))]
+        run_builder_checks(r, web_dir, active if builder_checks_ is None else builder_checks_)
+        return r
     acs5 = _interim(interim_dir, "acs_5yr")
     gaz = _interim(interim_dir, "census_gazetteer")
     geoids = [c.get("geoid") for c in ctx["counties"] if isinstance(c, dict)]
@@ -1019,7 +1089,7 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
 
 
 def main(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM) -> int:
-    r = run(web_dir, interim_dir)
+    r = run(web_dir, interim_dir, phase1=True)
     print(f"\ncheck: {r.count('PASS')} pass, {r.count('WARN')} warn, {r.count('FAIL')} fail")
     return 1 if r.failed else 0
 

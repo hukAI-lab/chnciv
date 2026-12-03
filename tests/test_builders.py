@@ -118,8 +118,17 @@ class PlanningTest(unittest.TestCase):
         for f in self.code.iterdir():
             os.utime(f, (time.time() - 200, time.time() - 200))
         self.assertEqual(self._build(), ["a", "b", "c", "cat"])
+        def separate_mtimes():
+            now = time.time()
+            for offset, builder in enumerate(("a", "b", "c")):
+                for name in self.builders[builder].PRODUCES:
+                    stamp = now - 30 + offset
+                    os.utime(cli.output_path(name), (stamp, stamp))
+
+        separate_mtimes()
         self.assertEqual(self._build(), ["cat"], "up to date; RUN_LAST always runs")
         self.assertEqual(self._build(force=True), ["a", "b", "c", "cat"])
+        separate_mtimes()
 
         self._touch(cli.output_path("src2"), +50)  # newer input for c only
         self.assertEqual(self._build(), ["c", "cat"])

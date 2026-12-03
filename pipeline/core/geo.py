@@ -1,7 +1,7 @@
 """Small, dependency-free geometry helpers.
 
 Everything on the map lives in "map km": an Albers equal-area projection of the
-contiguous US, shifted so the top-left of the map is (0, 0) and y points *down*
+Chinese mainland and surrounding region, shifted so the top-left of the map is (0, 0) and y points *down*
 (like screen coordinates). Both the hex grid and the browser use this space.
 """
 
@@ -17,10 +17,38 @@ from typing import IO, Iterable, Iterator
 R_EARTH_KM = 6371.0088
 
 
-class Albers:
-    """Albers equal-area conic, standard USGS parameters for the lower 48."""
+def gcj02_to_wgs84(lon: float, lat: float) -> tuple[float, float]:
+    """Invert the GCJ offset iteratively. Coordinates outside its domain pass through."""
+    if not (72.004 <= lon <= 137.8347 and 0.8293 <= lat <= 55.8271):
+        return lon, lat
 
-    def __init__(self, lat1=29.5, lat2=45.5, lat0=37.5, lon0=-96.0):
+    def waves(t, a, b, k, j):
+        return (a * math.sin(k * t * math.pi) + b * math.sin(j * t * math.pi)) * 2 / 3
+
+    guess_lon, guess_lat = lon, lat
+    for _ in range(10):
+        x, y = guess_lon - 105, guess_lat - 35
+        common = waves(x, 20, 20, 6, 2)
+        dy = (-100 + 2*x + 3*y + .2*y*y + .1*x*y + .2*math.sqrt(abs(x)) + common
+              + waves(y, 20, 40, 1, 1/3) + waves(y, 160, 320, 1/12, 1/30))
+        dx = (300 + x + 2*y + .1*x*x + .1*x*y + .1*math.sqrt(abs(x)) + common
+              + waves(x, 20, 40, 1, 1/3) + waves(x, 150, 300, 1/12, 1/30))
+        phi = math.radians(guess_lat)
+        a, e2 = 6378245.0, 0.006693421622965943
+        m = 1 - e2 * math.sin(phi)**2
+        next_lon = lon - math.degrees(dx * math.sqrt(m) / (a * math.cos(phi)))
+        next_lat = lat - math.degrees(dy * m**1.5 / (a * (1 - e2)))
+        error = max(abs(next_lon - guess_lon), abs(next_lat - guess_lat))
+        guess_lon, guess_lat = next_lon, next_lat
+        if error < 1e-9:
+            break
+    return guess_lon, guess_lat
+
+
+class Albers:
+    """Albers equal-area conic, spherical China Albers in kilometres."""
+
+    def __init__(self, lat1=25.0, lat2=47.0, lat0=35.0, lon0=105.0):
         p1, p2, p0 = map(math.radians, (lat1, lat2, lat0))
         self.lon0 = math.radians(lon0)
         self.n = (math.sin(p1) + math.sin(p2)) / 2
@@ -83,8 +111,13 @@ class MapProjection:
     max_y: float
     margin: float
 
+    lat1: float = 25.0
+    lat2: float = 47.0
+    lat0: float = 35.0
+    lon0: float = 105.0
+
     def __post_init__(self):
-        self._albers = Albers()
+        self._albers = Albers(self.lat1, self.lat2, self.lat0, self.lon0)
 
     def __call__(self, lon: float, lat: float) -> tuple[float, float]:
         x, y = self._albers(lon, lat)
@@ -95,7 +128,7 @@ class MapProjection:
         return self._albers.inverse(x + self.min_x - self.margin, self.max_y + self.margin - y)
 
     def to_dict(self) -> dict:
-        return {"min_x": self.min_x, "max_y": self.max_y, "margin": self.margin}
+        return {key: getattr(self, key) for key in ("lat1", "lat2", "lat0", "lon0", "min_x", "max_y", "margin")}
 
 
 def ring_contains(ring: list[tuple[float, float]], x: float, y: float) -> bool:

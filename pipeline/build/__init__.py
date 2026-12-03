@@ -1,4 +1,4 @@
-"""Builders, discovered automatically and run in dependency order.
+"""Active Phase 1 builders, run in dependency order.
 
 A builder is any module in this package that defines:
 
@@ -13,16 +13,15 @@ Modules without a `build` function (e.g. yields.py) are helpers, not builders.
 from __future__ import annotations
 
 import importlib
-import pkgutil
 from types import ModuleType
 
 
 def _discover() -> dict[str, ModuleType]:
     mods = {}
-    for m in pkgutil.iter_modules(__path__):
-        mod = importlib.import_module(f"{__name__}.{m.name}")
-        if callable(getattr(mod, "build", None)) and hasattr(mod, "PRODUCES"):
-            mods[m.name] = mod
+    # Only active China builders may write the live web/data directory.
+    for name in ("world", "states", "counties", "cities", "lenses", "resources", "catalog"):
+        module = "phase1_resources" if name == "resources" else name
+        mods[name] = importlib.import_module(f"{__name__}.{module}")
     return mods
 
 

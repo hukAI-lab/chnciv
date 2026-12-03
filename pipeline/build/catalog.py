@@ -1,35 +1,26 @@
-"""sources.json – the Almanac's bibliography, generated from the registry + manifests.
+"""Provenance of the local WGS-84 files used by the China build."""
 
-Each source cites only the raw files its latest process() used (interim "files"),
-or every manifest entry if it did not say.
-"""
+from hashlib import file_digest
 
-from ..core.fetch import read_manifest
+from ..core.paths import RAW_CN
 from ..core.store import load_interim_payload, write_web
 from ..sources import SOURCES
 
-REQUIRES: list[str] = []
+REQUIRES = [s.id for s in SOURCES]
 PRODUCES = ["sources.json"]
 RUN_LAST = True
 
 
 def build() -> None:
     out = []
-    for s in SOURCES:
-        try:
-            payload = load_interim_payload(s.id)
-        except FileNotFoundError:
-            payload = {}
-        manifest = read_manifest(s.id)
-        used = payload.get("files")  # raw files the latest process() said it used, else cite them all
-        names = sorted(manifest) if used is None else [f for f in sorted(used) if f in manifest]
-        if used is not None and len(names) < len(used):
-            print(f"    ! {s.id}: {len(used) - len(names)} used file(s) missing from manifest")
-        files = [
-            {"file": name, "url": m["url"], "retrieved": m["retrieved"], "sha256": m["sha256"], "bytes": m["bytes"]}
-            for name in names
-            for m in [manifest[name]]
-        ]
-        vintage = payload.get("vintage")
-        out.append({**s.info.to_dict(), "vintage": vintage, "files": files})
+    for source in SOURCES:
+        payload = load_interim_payload(source.id)
+        files = []
+        for name in payload["files"]:
+            path = RAW_CN / name
+            with path.open("rb") as f:
+                digest = file_digest(f, "sha256").hexdigest()
+            files.append({"file": "data/raw_cn/" + name, "url": source.info.homepage,
+                          "retrieved": None, "sha256": digest, "bytes": path.stat().st_size})
+        out.append({**source.info.to_dict(), "vintage": payload["vintage"], "files": files})
     write_web("sources.json", out)
