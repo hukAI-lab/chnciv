@@ -524,7 +524,7 @@ def build() -> None:
             "pct": pct,
             "tables": tables,
             "states": states_out,
-            "counties": [{"geoid": c["geoid"], "name": c["name"], "level": c["level"]} for c in counties],
+            "counties": [{"geoid": c["geoid"], "name": c["name"], "city": c.get("city_name"), "level": c["level"]} for c in counties],
             "rivers": rivers,
         },
     )

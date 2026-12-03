@@ -25,8 +25,13 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
   }
   const o = raw.owner[i];
   if (o >= 0) {
-    const county = raw.county[i] >= 0 ? raw.counties[raw.county[i]].name + ", " : "";
-    lines.push(`${esc(county)}${esc(raw.states[o].name)}`);
+    const cObj = raw.county[i] >= 0 ? raw.counties[raw.county[i]] : null;
+    const stName = raw.states[o].name;
+    const parts = [stName];
+    const cityName = cObj?.city;
+    if (cityName && cityName !== stName && !cityName.startsWith(stName)) parts.push(cityName);
+    if (cObj?.name && cObj.name !== parts[parts.length - 1] && !cObj.name.startsWith(stName + "省")) parts.push(cObj.name);
+    lines.push(parts.map(esc).join(" · "));
     if (lens) lines.push(`${glyph(lens, 13)} ${esc(lens.name)}: <b>${formatLensValue(lens, lens.values[i])}</b>`);
   } else if (o === FOREIGN) {
     lines.push(`<span class="muted">Beyond the borders (not mapped)</span>`);
