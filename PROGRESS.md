@@ -3,8 +3,8 @@
 > 每次完成一个 Phase 并通过 `pipeline check` + 视觉验收后，立刻在此打勾并执行 `git commit`，然后开启全新的 Codex 会话推进下一阶段。
 
 ## 当前状态
-- **活跃阶段**：`Phase 0（准备就绪 → 待 Codex 只读产出 PLAN.md）`
-- **基线 Commit**：已导入 `usaciv-source.zip` (MIT) 原始源码，并完成 `SPEC.md` / `AGENTS.md` / `CODEX_PROMPTS.md` 编写。
+- **活跃阶段**：`Phase 1（PLAN.md 已审核通过 → 可启动 Codex Session 1 施工）`
+- **基线 Commit**：已导入 `usaciv-source.zip` (MIT) 原始源码，完成 `SPEC.md` / `AGENTS.md` / `CODEX_PROMPTS.md` / `PLAN.md` 编写与 Phase 1 本地数据全量落盘。
 
 ---
 
@@ -26,9 +26,9 @@
 ## 阶段执行 Checklist
 
 ### Phase 0：只读审图出计划（Codex 只读模式，不改代码）
-- [ ] Codex 阅读 `AGENTS.md`、`SPEC.md` 与对应源码模块，输出 `PLAN.md`
-- [ ] 人工花 2 分钟核对 `PLAN.md`（确认未触碰视觉冻结区、路径合理、阶段边界清晰）
-- [ ] `git commit -m "docs: add chnciv spec, agent rules, and execution plan"`
+- [x] Codex 阅读 `AGENTS.md`、`SPEC.md` 与对应源码模块，输出 `PLAN.md`
+- [x] 人工花 2 分钟核对 `PLAN.md`（确认未触碰视觉冻结区、路径合理、阶段边界清晰）
+- [x] `git commit -m "docs: approve Phase 0 PLAN.md and mark Phase 1 ready"`
 
 ### Phase 1：中国底图、投影、地形水系与 25km 六边形引擎
 - [ ] `pipeline/core/geo.py`：中国 Albers (`25/47/35/105`) + `gcj02_to_wgs84` 工具 + 单元测试
