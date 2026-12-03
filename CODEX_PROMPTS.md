@@ -42,13 +42,13 @@
 - **推荐模型**：`GPT-6.2 Sol` ｜ **推理强度**：`High`
 
 ```text
-请先阅读 AGENTS.md、PROGRESS.md、data/raw_cn/MANIFEST_PHASE2.md（如已存在），以及 SPEC.md 和 PLAN.md 中的 Phase 2 部分。
-本会话只做 Phase 2，不要改动视觉冻结区与 Phase 3/4 前端汉化：
-1. 接入 data/raw_cn/ 中的七普分县数据、地级市 GDP/行业就业/人口增速数据、方言与地域文化圈分县归属表；
-2. 编写对应 pipeline/sources/ 与更新 build/{cities,states,counties,lenses,citizens,districts,growth,yields}.py；
-3. 生成符合 docs/DATA_CONTRACTS.md v2 与 SPEC.md 第 4.2 节契约的 cities.json（333+ 城市，北京 capital=true）、nation.json、完整 states.json & counties.json、lenses.json（完整 19 个滤镜，含 faith_tradition 分类滤镜）、citizens.json、districts.json；
-4. 严格遵守“缺失写 null、绝不写 0 冒充未知”，并在有地级回退或样本局限的滤镜中写明 note；
-5. 运行 uv run python -m pipeline check 与 uv run python -m unittest discover -s tests，全部通过后更新 PROGRESS.md，汇报关键覆盖率统计与建议 commit 信息后停止。
+请先阅读 AGENTS.md、PROGRESS.md、data/raw_cn/MANIFEST_PHASE2.md，以及 SPEC.md 和 PLAN.md 中的 Phase 2 部分。
+本会话只做 Phase 2，不要改动视觉冻结区与 Phase 3/4 前端汉化，也不要回退 commit 77c2b29 的三级悬浮 Tooltip（world.json["counties"] 中的 city 字段与 tooltip.js）：
+1. 严格按 data/raw_cn/MANIFEST_PHASE2.md 中的 10 份本地 CSV（census7/、econ/、culture/、hazards/county_counts.csv），仅用 Python 标准库编写 pipeline/sources/cn_{census,economy,culture}.py（及灾害前置读取）；
+2. 更新 pipeline/build/{cities,states,counties,lenses,citizens,districts,growth,yields}.py 与 pipeline/check.py（对齐中国口径，对诚实稀疏的 45 城通勤等滤镜做好合理检验与说明）；
+3. 生成符合 docs/DATA_CONTRACTS.md v2 与 SPEC.md 第 4.2 节契约的 cities.json（339 城，北京 capital=true）、nation.json、完整 states.json & counties.json、lenses.json（完整 19 个滤镜，含 13 类 faith_tradition 方言文化圈分类滤镜与 veterans 少数民族占比）、citizens.json、districts.json 与更新的 sources.json；
+4. 严格遵守“缺失写 null、绝不写 0 冒充未知”，百分比滤镜统一转 [0, 1]，并在有地级/省级回退或样本局限的滤镜中写明 note；
+5. 新增 tests/test_cn_statistics.py 并同步对齐既有统计回归测试，运行 uv run python -m pipeline check 与 uv run python -m unittest discover -s tests，全部通过后更新 PROGRESS.md，汇报关键覆盖率统计与建议 commit 信息后停止。
 ```
 
 ---

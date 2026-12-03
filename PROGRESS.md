@@ -3,8 +3,8 @@
 > 每次完成一个 Phase 并通过 `pipeline check` + 视觉验收后，立刻在此打勾并执行 `git commit`，然后开启全新的 Codex 会话推进下一阶段。
 
 ## 当前状态
-- **活跃阶段**：`Phase 2（Phase 1 已验收并提交 → 待筹备 Phase 2 本地真实统计数据）`
-- **基线 Commit**：Phase 1 已全量验收并提交；下一步由总架构师筹备 Phase 2 数据落盘 `data/raw_cn/{census7,econ,culture}/` 后再启动 Codex Session 2。
+- **活跃阶段**：`Phase 2（本地真实统计数据已全部就绪 → 待 Codex Session 2 编码实现与验收）`
+- **基线 Commit**：Phase 1（`6b00e06`）+ 三级行政区悬浮提示（`77c2b29`）已验收提交；全部 10 份 Phase 2 权威统计 CSV 已落盘 `data/raw_cn/{census7,econ,culture,hazards}/` 并登记于 `data/raw_cn/MANIFEST_PHASE2.md`。
 
 ---
 
@@ -13,13 +13,13 @@
 - [x] `data/raw_cn/dem/`：NOAA ETOPO1 Ice Surface 中国区高程与水深 CSV（`lat 3..58, lon 68..142, stride 4`，917,686 点，约 7.4 km）
 - [x] `data/raw_cn/landcover/`：EarthEnv 1 km 全球地表覆盖重采样至中国区 1.85 km 纯标准库格网（4440×2640，NLCD 兼容单字符编码）
 - [x] `data/raw_cn/natural_earth/`：Natural Earth `v5.1.2` 1:50m 邻国陆地 + 1:10m/1:50m 江河与湖泊 GeoJSON
-- [ ] `data/raw_cn/census7/`：第七次全国人口普查分县汇总 CSV（人口、年龄、受教育、流动人口、住房、少数民族）
-- [ ] `data/raw_cn/econ/`：地级市及县域 GDP、行业就业、人均可支配收入、人口时序 CSV
-- [ ] `data/raw_cn/culture/`：《中国语言地图集》县级方言与地域文化圈归属 CSV、文保/非遗、通勤/医疗/房价参考表
+- [x] `data/raw_cn/census7/`：七普分县汇总 CSV（2,875 县，含港澳 2021 普查与台湾，人口覆盖 99.76%）+ 市民构成 CSV（337 地区，7,414 行，见 `MANIFEST_PHASE2.md`）
+- [x] `data/raw_cn/econ/`：339 主城市 100% 真实 GDP + 34 省与 36 城 2024 可支配收入、人口时序（928 行）、GB/T 4754 二十门类就业（61,381 行）、市县归属表（2,843 行）
+- [x] `data/raw_cn/culture/`：《中国语言地图集》13 类分县方言区（2,875 县）+ 5,811 处国保 + 3,465 项国遗、`living.csv`（81 行 2024 NBS/CAUPD）、`district_evidence.csv`（159 行）
 - [ ] `data/raw_cn/energy/`：中国电厂（WRI GPPD / GEM）、矿产、油气田公开表
 - [ ] `data/raw_cn/transport/`：高铁/高速/国道路网矢量、港口吞吐量、民航机场吞吐量、省际货运廊道数据
 - [ ] `data/raw_cn/history/`：55 座中国奇观清单（国家公园/5A/高校经费/地标）+ 历代雄关、古战场、海防要塞与防线清单（公开史料）
-- [ ] `data/raw_cn/hazards/`：中国历史强震（USGS/台网）、西太台风（NOAA IBTrACS）、洪涝/灾害公开统计
+- [ ] `data/raw_cn/hazards/`：Phase 2 `county_counts.csv` 已就绪（2000–2025 USGS M≥5.0 强震 + JMA 西太台风，2,875 县）；Phase 3 补充 `events.csv` 与 `affected_counties.csv` 明细（含洪涝/地质灾害）
 
 ---
 
