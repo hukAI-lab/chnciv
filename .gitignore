@@ -1,4 +1,5 @@
 data/raw/
+data/raw_cn/
 data/interim/
 .venv/
 __pycache__/
@@ -9,3 +10,4 @@ __pycache__/
 out/
 dist/
 usaciv.zip
+chnciv.zip
