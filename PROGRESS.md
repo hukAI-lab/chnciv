@@ -9,9 +9,10 @@
 ---
 
 ## 本地原始数据筹备清单（`data/raw_cn/`，不入 Git）
-- [ ] `data/raw_cn/boundaries/`：中国 34 省级 + ~2,840 县级合规标准 GeoJSON（DataV.GeoAtlas / 自然资源部标准地图，含南海诸岛）
-- [ ] `data/raw_cn/dem/`：ETOPO 2022 / Copernicus DEM（中国区域高程与水深）
-- [ ] `data/raw_cn/landcover/`：ESA WorldCover / MODIS / CLCD 重分类地表覆盖栅格
+- [x] `data/raw_cn/boundaries/`：中国 34 省级 + 370 地级 + 2,875 县级合规标准 GeoJSON（DataV.GeoAtlas 转统一 WGS-84，含南海十段线与三沙诸岛，见 `MANIFEST_PHASE1.md`）
+- [x] `data/raw_cn/dem/`：NOAA ETOPO1 Ice Surface 中国区高程与水深 CSV（`lat 3..58, lon 68..142, stride 4`，917,686 点，约 7.4 km）
+- [x] `data/raw_cn/landcover/`：EarthEnv 1 km 全球地表覆盖重采样至中国区 1.85 km 纯标准库格网（4440×2640，NLCD 兼容单字符编码）
+- [x] `data/raw_cn/natural_earth/`：Natural Earth `v5.1.2` 1:50m 邻国陆地 + 1:10m/1:50m 江河与湖泊 GeoJSON
 - [ ] `data/raw_cn/census7/`：第七次全国人口普查分县汇总 CSV（人口、年龄、受教育、流动人口、住房、少数民族）
 - [ ] `data/raw_cn/econ/`：地级市及县域 GDP、行业就业、人均可支配收入、人口时序 CSV
 - [ ] `data/raw_cn/culture/`：《中国语言地图集》县级方言与地域文化圈归属 CSV、文保/非遗、通勤/医疗/房价参考表

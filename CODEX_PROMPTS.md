@@ -1,21 +1,22 @@
-# CODEX_PROMPTS.md — 分阶段极省 Token 开场指令模板
+# CODEX_PROMPTS.md — 分阶段高质量开发开场指令模板
 
-> **使用方式**：
-> 1. 每次进入新 Phase 前，先确保上一 Phase 已 `git commit` 且在 `PROGRESS.md` 打勾。
-> 2. **务必新开一个干净的 Codex 会话**（默认使用 **GPT-6.2 Sol**；仅在遇到深层几何/渲染/测试卡壳时，单次切换 **GPT-6.2 Astra** 救火）。
-> 3. 直接复制下面对应 Session 的整段 Prompt 发送即可。
+> **质量优先版使用方式**：
+> 1. 每个 Phase 开始前，先确认该 Phase 对应的本地真实数据已落盘到 `data/raw_cn/`（见 `data/raw_cn/MANIFEST_PHASE*.md`），且上一 Phase 已验收并 `git commit`。
+> 2. **务必新开一个干净的 Codex 会话**，按下方每个 Session 标注的 **推荐模型与推理强度** 设置（在 Codex 输入框打 `/model` 即可随时切换模型和推理强度）。
+> 3. 直接复制对应 Session 的整段 Prompt 发送；若 Sol 连续 2 轮修不好同一报错，立即 `/model` 切 **GPT-6.2 Astra (High / Extra High)** 救火。
 
 ---
 
 ## Session 0：只读源码出 `PLAN.md`（不修改任何代码）
+- **推荐模型**：`GPT-6.2 Astra` ｜ **推理强度**：`High`
 
 ```text
-请先阅读项目根目录的 AGENTS.md、SPEC.md 和 PROGRESS.md。
+请先阅读项目根目录的 AGENTS.md、SPEC.md、PROGRESS.md，以及 data/raw_cn/MANIFEST_PHASE1.md（如已存在）。
 【强制约束】：本轮为纯只读规划阶段，绝对不要修改任何现有代码文件。
 请对照 SPEC.md 和 docs/DATA_CONTRACTS.md，按需查看 pipeline/、web/js/、tests/ 的关键入口文件，在项目根目录生成一份精炼、可落地的 PLAN.md：
 1. 列出 Phase 1 ~ Phase 4 每个阶段具体要新建、修改和复用的文件清单；
-2. 明确每个阶段需要读取哪些 data/raw_cn/ 本地文件及其期望的最小列名/格式（方便我提前准备数据）；
-3. 核对并确认第 3 节「视觉冻结区」没有任何越界改动；
+2. 对照 data/raw_cn/MANIFEST_PHASE1.md 确认 Phase 1 本地原始文件可直接读取，并列出 Phase 2 ~ Phase 4 期望的 data/raw_cn/ 文件路径与最小列名/格式；
+3. 核对并确认第 3 节「视觉冻结区」没有任何越界改动，同时包含 SPEC.md 中青藏高原 relief/雪线与 CJK 省名的精确修复点；
 4. 列出每个 Phase 对应的 unittest 与 pipeline check 验收命令。
 输出 PLAN.md 后直接停止，等我审核通过再进入 Phase 1。
 ```
@@ -23,24 +24,25 @@
 ---
 
 ## Session 1：Phase 1 — 中国底图、投影、地形水系与 25km 六边形
+- **推荐模型**：`GPT-6.2 Sol`（若遇复杂几何或雪线渲染卡点 2 轮未解，`/model` 切 `Astra High`）｜ **推理强度**：`High`
 
 ```text
-请先阅读 AGENTS.md、PROGRESS.md，以及 SPEC.md 和 PLAN.md 中的 Phase 1 部分。
+请先阅读 AGENTS.md、PROGRESS.md、data/raw_cn/MANIFEST_PHASE1.md，以及 SPEC.md 和 PLAN.md 中的 Phase 1 部分。
 本会话只做 Phase 1，不要触碰 Phase 2~4 的任何文件：
 1. 在 pipeline/core/geo.py 实现中国标准 Albers 等面积投影 (25, 47, 35, 105) 与 gcj02_to_wgs84() 纠偏函数，并补充单元测试；
-2. 实现中国行政边界（34 省级 + ~2840 县级，统一 WGS-84，含南海诸岛）、高程 DEM、地表覆盖与主要江河湖泊的数据源和 world/states/counties 骨架 builder；
+2. 直接读取 data/raw_cn/ 中已落盘的 Phase 1 真实数据（见 MANIFEST_PHASE1.md），实现中国行政边界（34 省级 + ~2840 县级，统一 WGS-84，含南海诸岛）、高程 DEM、地表覆盖与主要江河湖泊的数据源和 world/states/counties 骨架 builder；注意按 SPEC.md 修正 world.py 的 classify_relief 防止青藏高原平坦草原被误标为高山雪峰；
 3. 生成 web/data/world.json（显式包含 projection 与 inset_scs）、states.json 骨架、counties.json 骨架；
 4. 严格按 SPEC.md 第 3.2 节，仅对 web/js/render/art/terrain.js（L375-463, L677-679）和 web/js/render/map.js（L585-625 CJK省名修复 + 南海附图框绘制）做外科手术式适配，严禁改动冻结区其余美术代码；
 5. 运行 uv run python -m pipeline check 与 uv run python -m unittest discover -s tests，全部通过后更新 PROGRESS.md，汇报变更清单与建议 commit 信息后停止。
-如果 data/raw_cn/ 下有尚未落盘的必需文件，请先写好下载/预处理脚本或清晰列出缺失清单再汇报，不要盲目联网乱爬。
 ```
 
 ---
 
 ## Session 2：Phase 2 — 城市、五维产出、19 县级滤镜与城市视图
+- **推荐模型**：`GPT-6.2 Sol` ｜ **推理强度**：`High`
 
 ```text
-请先阅读 AGENTS.md、PROGRESS.md，以及 SPEC.md 和 PLAN.md 中的 Phase 2 部分。
+请先阅读 AGENTS.md、PROGRESS.md、data/raw_cn/MANIFEST_PHASE2.md（如已存在），以及 SPEC.md 和 PLAN.md 中的 Phase 2 部分。
 本会话只做 Phase 2，不要改动视觉冻结区与 Phase 3/4 前端汉化：
 1. 接入 data/raw_cn/ 中的七普分县数据、地级市 GDP/行业就业/人口增速数据、方言与地域文化圈分县归属表；
 2. 编写对应 pipeline/sources/ 与更新 build/{cities,states,counties,lenses,citizens,districts,growth,yields}.py；
@@ -52,9 +54,10 @@
 ---
 
 ## Session 3：Phase 3 — 能源矿产、高铁基建、55 奇观、贸易廊道、灾害与历代雄关
+- **推荐模型**：`GPT-6.2 Sol` ｜ **推理强度**：`Medium`（写 `trade.py` 路径与多图层联调时可调至 `High`）
 
 ```text
-请先阅读 AGENTS.md、PROGRESS.md，以及 SPEC.md 和 PLAN.md 中的 Phase 3 部分。
+请先阅读 AGENTS.md、PROGRESS.md、data/raw_cn/MANIFEST_PHASE3.md（如已存在），以及 SPEC.md 和 PLAN.md 中的 Phase 3 部分。
 本会话只做 Phase 3，严格复用原版图层契约与 sites/improvements 渲染代码（不修改冻结区）：
 1. 实现中国版 resources.json（21 类能源与矿产大基地）、infrastructure.json（八纵八横高铁 + 高速公路 + 主要港口 + 民航机场）、wonders.json（55 座中国奇观，按 4 条公开规则）、trade.json（40 条国内经贸货运廊道）、disasters.json（台风/地震/洪涝等自然灾害）；
 2. 将 military.json 完整本土化为「历代雄关与边防古迹（长城雄关、内陆险关、海防炮台、丝路边城、历代古战场、战略防线）」，严禁包含任何现代涉密军事设施，保持字段兼容以零改动复用原版堡垒与斜线渲染；
@@ -65,6 +68,7 @@
 ---
 
 ## Session 4：Phase 4 — 全站中文精修、9 位顾问本土化、年鉴与打包
+- **推荐模型**：`GPT-6.2 Sol` ｜ **推理强度**：`Medium`（改造 `views/military.js` 可开 `High`）
 
 ```text
 请先阅读 AGENTS.md、PROGRESS.md，以及 SPEC.md 和 PLAN.md 中的 Phase 4 部分。
@@ -78,10 +82,10 @@
 
 ---
 
-## 应急救火 Prompt（仅在 Sol 卡壳时，临时切 GPT-6.2 Astra 使用）
+## 应急救火 Prompt（Sol 连续 2 轮未解时，`/model` 切 `GPT-6.2 Astra` + `High / Extra High`）
 
 ```text
-请先读 AGENTS.md 和 PROGRESS.md。我在当前 Phase 遇到了一个明确的技术阻塞，请用最小改动精准修复，不要顺带重构无关文件，也不要触碰视觉冻结区：
+请先读 AGENTS.md 和 PROGRESS.md。我在当前 Phase 遇到了一个明确的技术阻塞，不要继续试错，请先深度分析根因，再用最小改动精准修复，绝不重构无关文件，绝不触碰视觉冻结区：
 - 现象/报错：<粘贴完整报错或截图描述>
 - 复现命令：<例如 uv run python -m pipeline check 或具体 unittest>
 - 相关文件：<只列出 1-3 个相关文件路径>

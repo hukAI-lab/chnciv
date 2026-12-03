@@ -72,9 +72,11 @@
      - `inGreatBasin(w, i)`（内陆荒漠盆地与戈壁盐沼）：塔里木、准噶尔、柴达木与阿拉善戈壁（`lat 36.0..46.8, lon 75.0..104.5`, `elev < 3500`）。
      - `pivotCountry(w, i)`（干旱灌溉农区）：西北绿洲与河套/内蒙古西部（`lon < 107.5`）。
      - `fieldRegion(w, i)`（规则大农场 vs 传统有机田块）：东北平原与北疆垦区（`lat > 42.0 || lon < 90.0`）使用规整经纬农田，华北/江淮/江南/四川/珠三角保持有机错落田块。
-   - **青藏高原雪线修正（L678–679，极关键）**：原版 `elev > 2400 || emax > 3000` 会把平均 4,500m 的青藏高原草原全涂成雪峰。改为分区雪线：
-     - 青藏高原主体（`lat < 36.5 && lon < 103.0`）：`snowy = cv === COVER.ICE || rel === 3 || (desert ? elev > 4800 || emax > 5200 : elev > 4400 || emax > 4900)`，`alpine = rel === 3 || (rel === 2 && emax > 5300)`。
-     - 其余高山（天山/阿尔泰/祁连/横断山等）：`snowy = cv === COVER.ICE || rel === 3 || (desert ? elev > 3400 || emax > 3800 : elev > 2800 || emax > 3400)`，`alpine = rel === 3 || (rel === 2 && emax > 4000)`。
+   - **青藏高原雪线与地形分级双修正（极关键）**：
+     - **`pipeline/build/world.py` 的 `classify_relief(mean, std)`**：原版 `mean >= 2700 → PEAKS`、`mean >= 2300 → MOUNTAINS` 会把平均海拔 4,500m 但地势平坦的羌塘/青海高寒草原全部判成 `PEAKS (rel=3)`！改造为：**主要依据粗糙度 `std` 判地形起伏**（`std < 85 → FLAT`, `85 ≤ std < 240 → HILLS`, `std ≥ 240 → MOUNTAINS`, `std ≥ 420 或 (mean ≥ 5000 且 std ≥ 220) → PEAKS`），在非青藏地区保留 `mean ≥ 3200 → MOUNTAINS`；从而让青藏高原呈现“平坦高寒草原 + 喜马拉雅/昆仑/唐古拉/横断山脉清晰耸立”的真实地貌。
+     - **`web/js/render/art/terrain.js`（L678–679）**：原版 `elev > 2400 || emax > 3000` 同样会把青藏草原涂白。改为分区雪线：
+       - 青藏高原主体（`lat < 36.5 && lon < 103.0`）：`snowy = cv === COVER.ICE || rel === 3 || (desert ? elev > 4800 || emax > 5200 : elev > 4400 || emax > 4900)`，`alpine = rel === 3 || (rel === 2 && emax > 5300)`。
+       - 其余高山（天山/阿尔泰/祁连/横断山等）：`snowy = cv === COVER.ICE || rel === 3 || (desert ? elev > 3400 || emax > 3800 : elev > 2800 || emax > 3400)`，`alpine = rel === 3 || (rel === 2 && emax > 4000)`。
 2. **`web/js/render/map.js`（仅限 L585–625 省名绘制 + 南海附图框钩子）**：
    - **修复原版 CJK 陷阱（L589）**：原版 `const abbr = lbl.text.length <= 3` 会把几乎所有 2–3 字中国省名（如“新疆”“西藏”“四川”）当成美国 2 字母小州缩写压缩成 ≤15px 小字！改为依据 `cells[lbl.state] < 28`（仅北京/天津/上海/香港/澳门/宁夏/海南/台湾等小面积省区走紧凑标签逻辑），并将 CJK 字符宽估算系数由 `0.78` 调整为 `1.0`。
    - 省名字体 `LABEL_FONT` 追加中文衬线回退，在渲染末端调用南海诸岛附图框绘制。
