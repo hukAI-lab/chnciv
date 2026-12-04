@@ -1,4 +1,4 @@
-"""Province label anchors, measured land shares and empty economic profiles."""
+"""Province label anchors, measured land shares and provincial economic profiles."""
 
 from __future__ import annotations
 
@@ -7,11 +7,10 @@ from collections import deque
 
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, write_web
-from .cities import empty_economy
 from ..core.geo import MapProjection
-from .yields import YIELDS
+from .yields import CN_YIELDS, area_profile
 
-REQUIRES = ["_world", "cn_boundaries"]
+REQUIRES = ["_world", "cn_boundaries", "cn_economy", "cn_culture"]
 PRODUCES = ["states.json"]
 
 MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, map km
@@ -117,6 +116,7 @@ def build() -> None:
     meta = {s["fips"]: s for s in load_interim("cn_boundaries")["states"]}
     proj = MapProjection(**world["projection"])
     grid = HexGrid(**world["grid"])
+    econ, living = load_interim('cn_economy'), load_interim('cn_culture')['living']
     rows = []
     for i, fips in enumerate(world["states"]):
         s = meta[fips]
@@ -125,6 +125,11 @@ def build() -> None:
             x, y = proj(*s["center"])
             label = {"x": x, "y": y, "angle": 0, "size": MIN_LABEL_KM}
         rows.append({"fips": fips, "name": s["name"], "abbr": s["abbr"], "label": label,
-                     "land": land_shares(world, i), "energy": None, **empty_economy(),
-                     "ranks": {y["key"]: None for y in YIELDS}})
+                     "land": land_shares(world, i), "energy": None, **area_profile(econ, living, "province", fips + "0000"),
+                     "ranks": {y["key"]: None for y in CN_YIELDS}})
+    for y in CN_YIELDS:
+        k = y["key"]
+        ranked = sorted((s for s in rows if s["yields"][k] is not None), key=lambda s: -s["yields"][k])
+        for rank, state in enumerate(ranked, 1):
+            state["ranks"][k] = rank
     write_web("states.json", rows)

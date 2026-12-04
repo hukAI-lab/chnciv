@@ -1,4 +1,4 @@
-"""Active Phase 1 builders, run in dependency order.
+"""Active China builders, run in dependency order.
 
 A builder is any module in this package that defines:
 
@@ -19,7 +19,7 @@ from types import ModuleType
 def _discover() -> dict[str, ModuleType]:
     mods = {}
     # Only active China builders may write the live web/data directory.
-    for name in ("world", "states", "counties", "cities", "lenses", "resources", "catalog"):
+    for name in ("world", "states", "counties", "cities", "lenses", "citizens", "districts", "resources", "catalog"):
         module = "phase1_resources" if name == "resources" else name
         mods[name] = importlib.import_module(f"{__name__}.{module}")
     return mods

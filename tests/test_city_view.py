@@ -10,17 +10,17 @@ class FootprintTest(unittest.TestCase):
     def test_majority_of_samples(self):
         world = {
             "owner": [0, 0, 0, -1],
-            "counties": ["01001", "01003", "01005"],
+            "counties": ["110101", "110102", "110105"],
             # cell 0: 4 of 7 in CBSA A → A; cell 1: 3 A + 3 B + 1 none → nobody; cell 2: all B; cell 3: water
             "county_samples": [[0, 0, 1, 1, -1, 0, 0], [0, 0, 0, 2, 2, 2, -1], [2] * 7, []],
         }
-        members = {"A": ["01001", "01003"], "B": ["01005"]}
-        # samples in 01001 or 01003 count for A: cell 0 has 6, cell 1 has 3
+        members = {"A": ["110101", "110102"], "B": ["110105"]}
+        # samples in 110101 or 110102 count for A: cell 0 has 6, cell 1 has 3
         self.assertEqual(cities.footprints(world, members), {"A": {0}, "B": {2}})
 
     def test_water_cell_never_in_footprint(self):
-        world = {"owner": [-1], "counties": ["01001"], "county_samples": [[0] * 7]}
-        self.assertEqual(cities.footprints(world, {"A": ["01001"]}), {})
+        world = {"owner": [-1], "counties": ["110101"], "county_samples": [[0] * 7]}
+        self.assertEqual(cities.footprints(world, {"A": ["110101"]}), {})
 
 
 class RanksTest(unittest.TestCase):
@@ -43,15 +43,23 @@ class RanksTest(unittest.TestCase):
         self.assertTrue(all(c["id"] not in c["peers"] and len(c["peers"]) == 3 for c in cs))
 
 
+class ChinaCityViewTest(unittest.TestCase):
+    def test_county_income_and_health_units(self):
+        meta = {f["key"]: f for f in counties.fields()}
+        self.assertEqual(meta["uninsured"]["unit"], "张/千人")
+        self.assertEqual(meta["poverty"]["format"], "float")
+        self.assertIn("省", meta["income"]["description"])
+
+
 class PopSeriesTest(unittest.TestCase):
-    pep = {"years": [2020, 2021, 2022], "cbsa": {"A": {"pop": [10.0, None, 12.4], "counties": ["01001", "01003"]}}}
+    pep = {"years": [2020, 2021, 2022], "cbsa": {"A": {"pop": [10.0, None, 12.4], "counties": ["110101", "110102"]}}}
 
     def test_series(self):
-        self.assertEqual(cities.pop_series(self.pep, "A", ["01003", "01001"]), {"2020": 10, "2021": None, "2022": 12})
+        self.assertEqual(cities.pop_series(self.pep, "A", ["110102", "110101"]), {"2020": 10, "2021": None, "2022": 12})
 
     def test_missing_or_different_counties(self):
         self.assertIsNone(cities.pop_series(self.pep, "B", None))
-        self.assertIsNone(cities.pop_series(self.pep, "A", ["01001"]))
+        self.assertIsNone(cities.pop_series(self.pep, "A", ["110101"]))
         self.assertIsNone(cities.pop_series(None, "A", None))
 
 

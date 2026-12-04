@@ -29,6 +29,19 @@ PEP = {
 }
 
 
+class ChinaGrowthTest(unittest.TestCase):
+    def test_annualized_different_windows(self):
+        for start, end in ((2010, 2020), (2020, 2024)):
+            series = {str(start): 100000, str(end): round(100000 * 1.02 ** (end - start))}
+            result = growth.population_profile(series)
+            self.assertEqual(result["growth_years"], [start, end])
+            self.assertAlmostEqual(result["growth"], .02, places=5)
+
+    def test_no_invented_base_or_excessive_growth(self):
+        for series in ({}, {"2024": 12}, {"2020": 0, "2024": 123}, {"2020": 100, "2024": 300}):
+            self.assertIsNone(growth.population_profile(series)["growth"])
+
+
 class RateTest(unittest.TestCase):
     def test_rate(self):
         self.assertEqual(growth.rate(110, 100), 0.1)

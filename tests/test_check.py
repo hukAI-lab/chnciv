@@ -100,7 +100,7 @@ class CheckTest(unittest.TestCase):
                     (wd / name).write_text(json.dumps(doc))
             for name, doc in interim.items():
                 (idir / f"{name}.json").write_text(json.dumps(doc))
-            return check.run(wd, idir, quiet=True)
+            return check.run(wd, idir, quiet=True, builder_checks_=[])  # This miniature fixture exercises core checks.
 
     def levels(self, rep, level):
         return [m for lv, m in rep.lines if lv == level]

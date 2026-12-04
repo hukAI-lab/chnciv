@@ -3,7 +3,13 @@
 import unittest
 
 from pipeline.build.world import is_valley_floor
-from pipeline.build.yields import fill_suppressed, gdp_profile
+from pipeline.build.yields import fill_suppressed, gdp_profile, section_sum
+
+
+class SectionSumTest(unittest.TestCase):
+    def test_unpublished_component_keeps_yield_null(self):
+        self.assertIsNone(section_sum({"B": 0, "C": 10, "E": 5}, "BCDE"))
+        self.assertEqual(section_sum({"B": 0, "C": 10, "D": 0, "E": 5}, "BCDE"), 15)
 
 
 class FillSuppressedTest(unittest.TestCase):

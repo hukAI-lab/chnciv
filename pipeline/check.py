@@ -30,7 +30,7 @@ from pathlib import Path
 
 from .core.paths import INTERIM, WEB_DATA
 
-# Density lens total vs ACS county total. Tight because lenses.py uses the same
+# Density lens total vs county population total. Tight because lenses.py uses the same
 # land-share formula, so this mainly catches dropped or double-counted people.
 CONSERVATION_TOLERANCE = 0.005
 LENS_NULL_WARN = 0.05  # share of US cells with a null lens value
@@ -294,7 +294,7 @@ def check_growth(r: Report, docs: dict) -> None:
         r.ok(f"growth: one window {w[0]}→{w[1]} ending at nation.json year; every state and the nation have a rate")
 
 
-def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> None:
+def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS, digits=5) -> None:
     if not isinstance(cities, list) or not cities:
         r.fail("cities.json: expected a non-empty list")
         return
@@ -307,9 +307,9 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
     dup = [i for i, k in ids.items() if k > 1]
     if dup:
         r.fail(f"cities.json: duplicate ids {_sample(dup)}")
-    bad_id = [c.get("id") for c in cities if not (isinstance(c.get("id"), str) and re.fullmatch(r"\d{5}", c["id"]))]
+    bad_id = [c.get("id") for c in cities if not (isinstance(c.get("id"), str) and re.fullmatch(rf"[0-9]{{{digits}}}", c["id"]))]
     if bad_id:
-        r.fail(f"cities.json: ids must be 5-digit CBSA strings: {_sample(bad_id)}")
+        r.fail(f"cities.json: ids must be {digits}-digit area codes: {_sample(bad_id)}")
     pops = [c.get("population") for c in cities]
     if any(not is_num(p) or p <= 0 for p in pops):
         r.fail("cities.json: every city needs a positive population")
@@ -317,7 +317,7 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
         r.fail("cities.json: not sorted by population, descending")
     capitals = [c.get("name") for c in cities if c.get("capital") is True]
     if len(capitals) != 1:
-        r.warn(f"cities.json: expected exactly one capital (Washington), found {capitals}")
+        r.warn(f"cities.json: expected exactly one capital, found {capitals}")
     n = ctx["n"] if ctx else None
     abbrs = {s.get("abbr") for s in ctx["states"] if isinstance(s, dict)} if ctx and ctx["states"] else None
     for c in cities:
@@ -333,7 +333,7 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
         if not (isinstance(c.get("metro"), bool) and isinstance(c.get("capital"), bool)):
             r.fail(f"{what}: metro and capital must be true/false")
         _check_econ(r, what, c, yield_keys)
-        _check_city_view(r, what, c, ctx, set(ids))
+        _check_city_view(r, what, c, ctx, set(ids), digits)
         if r.count("FAIL") - fails_before > 20:
             r.fail("cities.json: too many errors, stopping")
             return
@@ -343,7 +343,7 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
              f"ranks are 1..N permutations")
 
 
-def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set) -> None:
+def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set, digits: int) -> None:
     """counties, footprint, pop_series, peers of one city (ranks are checked across cities)."""
     fp = c.get("footprint")
     if not (isinstance(fp, list) and fp and all(is_int(v) for v in fp) and fp == sorted(set(fp))):
@@ -355,8 +355,8 @@ def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set) 
         if owner and any(not 0 <= v < ctx["n"] or owner[v] < 0 for v in fp):
             r.fail(f"{what}: footprint has cells that are not US land")
     cs = c.get("counties")
-    if not (isinstance(cs, list) and all(isinstance(g, str) and re.fullmatch(r"\d{5}", g) for g in cs)):
-        r.fail(f"{what}: counties must be a list of 5-digit GEOID strings")
+    if not (isinstance(cs, list) and all(isinstance(g, str) and re.fullmatch(rf"[0-9]{{{digits}}}", g) for g in cs)):
+        r.fail(f"{what}: counties must be a list of {digits}-digit GEOID strings")
     ps = c.get("pop_series")
     if ps is not None and not (isinstance(ps, dict) and ps and all(re.fullmatch(r"\d{4}", str(y)) for y in ps)
                                and all(v is None or (is_num(v) and v > 0) for v in ps.values())):
@@ -747,7 +747,7 @@ def quality_density(r: Report, ctx: dict, lenses: dict, samples, county_pop: dic
         total += v * hex_area * land
     acs_total = sum(county_pop.values())
     ratio = total / acs_total
-    msg = (f"density conservation: Σ density × land area = {total / 1e6:.1f}M vs ACS county total {acs_total / 1e6:.1f}M "
+    msg = (f"density conservation: Σ density × land area = {total / 1e6:.1f}M vs county population total {acs_total / 1e6:.1f}M "
            f"({ratio:.2%}; tolerance ±{CONSERVATION_TOLERANCE:.1%}; land share {'from _world samples' if samples else 'assumed 1'})")
     (r.ok if abs(ratio - 1) <= CONSERVATION_TOLERANCE else r.warn)(msg)
     return ratio
@@ -884,7 +884,7 @@ def quality_counties(r: Report, ctx: dict, world_interim: dict | None, county_po
         r.ok("county coverage: every unsampled county's centre is on a US land cell")
 
 
-def quality_lens_nulls(r: Report, ctx: dict, lenses: dict) -> None:
+def quality_lens_nulls(r: Report, ctx: dict, lenses: dict, china=False) -> None:
     if not ctx["owner"]:
         return
     us = [i for i, o in enumerate(ctx["owner"]) if o >= 0]
@@ -893,7 +893,10 @@ def quality_lens_nulls(r: Report, ctx: dict, lenses: dict) -> None:
         if not isinstance(vals, list) or len(vals) != ctx["n"] or not us:
             continue
         share = sum(1 for i in us if vals[i] is None) / len(us)
-        (r.warn if share > LENS_NULL_WARN else r.ok)(f"lens {lens.get('id')}: {share:.1%} of {len(us)} US cells are null (warn above {LENS_NULL_WARN:.0%})")
+        if china and lens.get("id") == "commute":
+            r.note(f"commute: {share:.1%} of domestic cells null; limited to 45 monitored cities")
+            continue
+        (r.warn if share > LENS_NULL_WARN else r.ok)(f"lens {lens.get('id')}: {share:.1%} of {len(us)} domestic cells are null (warn above {LENS_NULL_WARN:.0%})")
 
 
 # ---------------------------------------------------------------- entry point
@@ -1002,21 +1005,73 @@ def check_china_geography(r, docs, interim, web_dir):
                 or len(samples) != len(w["owner"]) or any(len(s) != (7 if o >= 0 else 0)
                 or any(not is_int(k) or not -1 <= k < len(geoids) for k in s) for s, o in zip(samples, w["owner"]))):
             r.fail("_world: inconsistent county samples or projection")
-    if {s["id"] for s in docs.get("sources.json") or []} != {"cn_boundaries", "cn_dem", "cn_landcover", "cn_natural_earth"}:
-        r.fail("sources.json: expected the four local China sources")
-    if docs.get("cities.json") != [] or (docs.get("lenses.json") or {}).get("lenses") != []:
-        r.fail("Phase 1 requires empty city and lens collections")
+    if {s["id"] for s in docs.get("sources.json") or []} != {
+            "cn_boundaries", "cn_dem", "cn_landcover", "cn_natural_earth",
+            "cn_census", "cn_economy", "cn_culture", "cn_hazard_counts"}:
+        r.fail("sources.json: expected eight local China sources")
+    if any("city" not in c for c in w["counties"]):
+        r.fail("world.json: missing county city field for three-level tooltips")
     resources = docs.get("resources.json") or {}
     if resources.get("items") != [] or len(resources.get("types", [])) != 21:
         r.fail("resources.json: expected 21 type definitions and no sites")
-    for name in ("infrastructure", "military", "wonders", "trade", "citizens", "districts", "disasters"):
+    for name in ("infrastructure", "military", "wonders", "trade", "disasters"):
         if (web_dir / (name + ".json")).exists():
-            r.fail(f"unexpected optional layer in Phase 1: {name}.json")
+            r.fail(f"unexpected optional layer in Phase 2: {name}.json")
     if not r.failed:
         r.ok(f"China geography: 34 provinces, 2875 counties, {len(names)} named rivers, ten inset dashes and six labels")
 
 
-def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None, *, phase1=False) -> Report:
+def check_china_statistics(r, docs, web_dir, ctx, world_interim):
+    from .build.growth import population_profile
+    from .build.yields import CN_INDUSTRIES, CN_YIELDS, SECTIONS
+    cities, states = docs["cities.json"], docs["states.json"]
+    nation = docs["nation.json"]
+    lens_doc = docs["lenses.json"]
+    if len(cities) != 339 or [c["id"] for c in cities if c["capital"]] != ["110000"]:
+        r.fail("cities.json: expected 339 cities with Beijing as the only capital")
+    if set(nation["industries"]) != set(CN_INDUSTRIES) or [y["key"] for y in nation["yields"]] != list(SECTIONS):
+        r.fail("nation.json: incompatible industry or yield keys")
+    for area in [nation["nation"], *states, *cities]:
+        profile = population_profile(area.get("pop_series") or {})
+        if not profile["growth_years"] or any(area.get(k) != profile[k] for k in
+                                               ("population", "population_year", "growth", "growth_years")):
+            r.fail("population, growth or window disagrees with source series")
+            break
+        if area["gdp"] is None or area["yields"]["gold"] != area["gdp"]:
+            r.fail("GDP and gold must agree for every published area")
+            break
+        for y in CN_YIELDS:
+            if y["key"] == "gold":
+                continue
+            values = [area["jobs"].get(k) for k in y["industries"]]
+            expect = sum(values) if None not in values else None
+            if area["yields"][y["key"]] != expect:
+                r.fail(f"industry sum disagrees with {y['key']}")
+    members = {g: c["id"] for c in cities for g in c["counties"]}
+    counties = docs["counties.json"]
+    rows = [dict(zip(counties["columns"], row)) for row in counties["rows"]]
+    if (len(members) != 2843 or sum(len(c["counties"]) for c in cities) != len(members)
+            or not members.keys() <= {row["geoid"] for row in rows}
+            or any(row["cbsa"] != members.get(row["geoid"]) for row in rows)):
+        r.fail("county membership must uniquely match the 2,843 published assignments")
+    commute = {row["cbsa"] for row in rows if row["commute"] is not None}
+    lens = next((l for l in lens_doc["lenses"] if l["id"] == "commute"), {})
+    expected = [rows[k]["commute"] if o >= 0 else None for k, o in zip(docs["world.json"]["county"], ctx["owner"])]
+    if len(commute) != 45 or None in commute or expected != lens.get("values"):
+        r.fail("commute must cover just the 45 monitored cities and their mapped counties")
+    if world_interim:
+        pops = {row["geoid"]: row["population"] for row in rows if row["population"] is not None}
+        quality_density(r, ctx, lens_doc, world_interim["county_samples"], pops)
+    for name in ("citizens.json", "districts.json"):
+        if not (web_dir / name).is_file():
+            r.fail(f"required Phase 2 file missing: {name}")
+    quality_cities(r, ctx, cities)
+    quality_lens_nulls(r, ctx, lens_doc, china=True)
+    if not r.failed:
+        r.ok(f"China statistics: {len(cities)} cities, {len(members)} member counties, 45 commute cities")
+
+
+def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None, *, china=None) -> Report:
     """Run every check and return the report.
 
     builder_checks_: None = discover the builder check() functions (part 3); a list of (name, fn) to run those
@@ -1025,16 +1080,15 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     r = Report(quiet)
     r.section("contracts (docs/DATA_CONTRACTS.md v2)")
     docs = {name: _load(r, web_dir, name, True) for name in REQUIRED}
-    docs.update({name: _load(r, web_dir, name, phase1) for name in OPTIONAL})
+    if china is None:
+        china = web_dir == WEB_DATA or "projection" in (docs["world.json"] or {})
+    docs.update({name: _load(r, web_dir, name, china) for name in OPTIONAL})
     ctx = check_world(r, docs["world.json"]) if docs["world.json"] is not None else None
     source_ids = check_sources(r, docs["sources.json"]) if docs["sources.json"] is not None else None
     yield_keys = check_nation(r, docs["nation.json"]) if docs["nation.json"] is not None else YIELD_KEYS
     city_ids = None
     if docs["cities.json"] is not None:
-        if phase1 and docs["cities.json"] == []:
-            r.ok("cities.json: empty Phase 1 city list")
-        else:
-            check_cities(r, docs["cities.json"], ctx, yield_keys)
+        check_cities(r, docs["cities.json"], ctx, yield_keys, digits=6 if china else 5)
         if isinstance(docs["cities.json"], list):
             city_ids = {c.get("id") for c in docs["cities.json"] if isinstance(c, dict)}
     if docs["states.json"] is not None:
@@ -1044,8 +1098,9 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     if docs["resources.json"] is not None:
         check_resources(r, docs["resources.json"], ctx, source_ids, city_ids)
     if docs["counties.json"] is not None:
-        check_counties(r, docs["counties.json"], ctx, city_ids, digits=6 if phase1 else 5)
-    check_growth(r, docs)
+        check_counties(r, docs["counties.json"], ctx, city_ids, digits=6 if china else 5)
+    if not china:
+        check_growth(r, docs)
 
     r.section("data quality")
     if ctx is None:
@@ -1054,9 +1109,10 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
         return r
     wi = _interim(interim_dir, "_world")
     world_interim = wi.get("data") if wi else None
-    if phase1:
+    if china:
         if not r.failed:
             check_china_geography(r, docs, world_interim, web_dir)
+            check_china_statistics(r, docs, web_dir, ctx, world_interim)
         quality_rivers(r, ctx)
         from .build import BUILDERS
         active = [(name, mod.check) for name, mod in BUILDERS.items() if callable(getattr(mod, "check", None))]
@@ -1089,7 +1145,7 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
 
 
 def main(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM) -> int:
-    r = run(web_dir, interim_dir, phase1=True)
+    r = run(web_dir, interim_dir, china=True)
     print(f"\ncheck: {r.count('PASS')} pass, {r.count('WARN')} warn, {r.count('FAIL')} fail")
     return 1 if r.failed else 0
 

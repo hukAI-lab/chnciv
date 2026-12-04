@@ -1,18 +1,4 @@
-"""Citizens: each metro's mix of people for the City View's person icons, from ACS 1-year tables (acs_1yr).
-
-Five rows per metro: workers by occupation (C24010), people by age (B01001, median age B01002), how workers get to
-work (C08301), adults 25+ by education (C15003) and people by place of birth (B05002). The ACS interim keeps male and
-female lines apart; this builder adds them (female line = male line + 36 in C24010, + 24 in B01001).
-
-Icon counts (`figures`) are computed here with largest-remainder rounding, so each row's figures add up exactly to
-its icon count and the frontend only draws them. Census leaves some small areas out of a table entirely: that row
-is then null (never zeros), and a city missing from every table is null.
-
-`specialists` lists the categories whose share is at least SPECIALIST_HIGH or at most SPECIALIST_LOW times the
-national share (up to MAX_HIGH over-represented, strongest first, then up to MAX_LOW under-represented; categories
-under MIN_SHARE in both the city and the nation are skipped as noise). `reliable` is false for micropolitan areas, whose 1-year margins of error are large.
-"""
-
+"""City citizen rows from the seventh census, with Hamilton figure allocation."""
 from __future__ import annotations
 
 import json
@@ -22,7 +8,7 @@ from pathlib import Path
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 
-REQUIRES = ["acs_1yr", "cities.json"]
+REQUIRES = ["cn_census", "cities.json"]
 PRODUCES = ["citizens.json"]
 
 FIGURES = {"workforce": 20, "age": 10, "commute": 10}
@@ -30,78 +16,48 @@ SPECIALIST_HIGH = 1.5
 SPECIALIST_LOW = 0.67
 MIN_SHARE = 0.01
 MAX_HIGH, MAX_LOW = 4, 2  # specialists kept: the strongest over- and under-represented categories
-NATION = "0100000US"
-
-
-def _lines(table: str, plus: list[int], minus: list[int] = (), female: int | None = None) -> dict:
-    return {"table": table, "plus": plus, "minus": list(minus), "female": female}
-
-
-def _g(key, label, icon, spec):
-    """A category: `spec` = which estimate lines it adds (and subtracts); female lines are male + `female`."""
-    t, plus, minus, fem = spec["table"], spec["plus"], spec["minus"], spec["female"]
-    txt = " + ".join(f"{l:03d}" for l in plus) + "".join(f" − {l:03d}" for l in minus)
-    if fem:
-        txt += f" (male lines; female = male + {fem})"
-    return {"key": key, "label": label, "icon": icon, "lines": f"{t} {txt}", "_spec": spec}
-
-
-def _r(a, b):
-    return list(range(a, b + 1))
-
-
-C24, B01 = "C24010", "B01001"
 GROUPS = {
     "workforce": [
-        _g("executive", "Executives & managers", "c-executive", _lines(C24, [4], female=36)),
-        _g("engineer", "Engineers, coders & scientists", "c-engineer", _lines(C24, [7], female=36)),
-        _g("scholar", "Teachers, lawyers, artists & media", "c-scholar", _lines(C24, [11], female=36)),
-        _g("healer", "Health workers", "c-healer", _lines(C24, [16, 20], female=36)),
-        _g("service", "Service workers (food, cleaning, care, protection)", "c-service",
-           _lines(C24, [19], [20], female=36)),
-        _g("clerk", "Sales & office workers", "c-clerk", _lines(C24, [27], female=36)),
-        _g("farmer", "Farmers, fishers & foresters", "c-farmer", _lines(C24, [31], female=36)),
-        _g("builder", "Builders & repairers", "c-builder", _lines(C24, [30], [31], female=36)),
-        _g("maker", "Factory, transport & warehouse workers", "c-maker", _lines(C24, [34], female=36)),
+        {'key': 'executive', 'icon': 'c-executive', 'label': '管理人员', 'lines': '七普 workforce/executive'},
+        {'key': 'engineer', 'icon': 'c-engineer', 'label': '技术人员', 'lines': '七普 workforce/engineer'},
+        {'key': 'scholar', 'icon': 'c-scholar', 'label': '教学文艺人员', 'lines': '七普 workforce/scholar'},
+        {'key': 'healer', 'icon': 'c-healer', 'label': '医疗人员', 'lines': '七普 workforce/healer'},
+        {'key': 'service', 'icon': 'c-service', 'label': '服务人员', 'lines': '七普 workforce/service'},
+        {'key': 'clerk', 'icon': 'c-clerk', 'label': '办事与销售人员', 'lines': '七普 workforce/clerk'},
+        {'key': 'farmer', 'icon': 'c-farmer', 'label': '农林牧渔人员', 'lines': '七普 workforce/farmer'},
+        {'key': 'builder', 'icon': 'c-builder', 'label': '建设施工人员', 'lines': '七普 workforce/builder'},
+        {'key': 'maker', 'icon': 'c-maker', 'label': '生产运输人员', 'lines': '七普 workforce/maker'},
     ],
     "age": [
-        _g("child", "Children (under 18)", "c-child", _lines(B01, _r(3, 6), female=24)),
-        _g("young", "Young adults (18-34)", "c-young", _lines(B01, _r(7, 12), female=24)),
-        _g("midlife", "Middle-aged (35-64)", "c-midlife", _lines(B01, _r(13, 19), female=24)),
-        _g("elder", "Elders (65+)", "c-elder", _lines(B01, _r(20, 25), female=24)),
+        {'key': 'child', 'icon': 'c-child', 'label': '少年儿童', 'lines': '七普 age/child'},
+        {'key': 'young', 'icon': 'c-young', 'label': '青年', 'lines': '七普 age/young'},
+        {'key': 'midlife', 'icon': 'c-midlife', 'label': '中年', 'lines': '七普 age/midlife'},
+        {'key': 'elder', 'icon': 'c-elder', 'label': '老年', 'lines': '七普 age/elder'},
     ],
     "commute": [
-        _g("drove_alone", "Drive alone", "c-car", _lines("C08301", [3])),
-        _g("carpool", "Carpool", "c-carpool", _lines("C08301", [4])),
-        _g("transit", "Public transit", "c-transit", _lines("C08301", [8])),
-        _g("walk", "Walk", "c-walk", _lines("C08301", [9])),
-        _g("other", "Bike, taxi, motorcycle & other", "c-bike", _lines("C08301", [10])),
-        _g("home", "Work from home", "c-home", _lines("C08301", [11])),
+        {'key': 'drove_alone', 'icon': 'c-car', 'label': '私家车', 'lines': '未公布'},
+        {'key': 'carpool', 'icon': 'c-carpool', 'label': '电动两轮车', 'lines': '未公布'},
+        {'key': 'transit', 'icon': 'c-transit', 'label': '公交轨道', 'lines': '未公布'},
+        {'key': 'walk', 'icon': 'c-walk', 'label': '步行', 'lines': '未公布'},
+        {'key': 'other', 'icon': 'c-bike', 'label': '骑行与其他', 'lines': '未公布'},
+        {'key': 'home', 'icon': 'c-home', 'label': '居家', 'lines': '未公布'},
     ],
     "education": [
-        _g("less_than_hs", "No high-school diploma", "c-edu0", _lines("C15003", _r(2, 9))),
-        _g("high_school", "High school or GED", "c-edu1", _lines("C15003", [10, 11])),
-        _g("some_college", "Some college or associate's", "c-edu2", _lines("C15003", [12, 13, 14])),
-        _g("bachelors", "Bachelor's degree", "c-edu3", _lines("C15003", [15])),
-        _g("graduate", "Master's, professional or doctorate", "c-edu4", _lines("C15003", [16, 17, 18])),
+        {'key': 'less_than_hs', 'icon': 'c-edu0', 'label': '高中以下', 'lines': '七普 education/less_than_hs'},
+        {'key': 'high_school', 'icon': 'c-edu1', 'label': '高中', 'lines': '七普 education/high_school'},
+        {'key': 'some_college', 'icon': 'c-edu2', 'label': '大专', 'lines': '七普 education/some_college'},
+        {'key': 'bachelors', 'icon': 'c-edu3', 'label': '本科', 'lines': '七普 education/bachelors'},
+        {'key': 'graduate', 'icon': 'c-edu4', 'label': '研究生', 'lines': '七普 education/graduate'},
     ],
     "nativity": [
-        _g("born_in_state", "Born in this state", "c-local", _lines("B05002", [3])),
-        _g("other_state", "Born in another state", "c-newcomer", _lines("B05002", [4])),
-        _g("native_abroad", "Born a U.S. citizen abroad or in a territory", "c-abroad", _lines("B05002", [2], [3, 4])),
-        _g("foreign_born", "Born in another country", "c-immigrant", _lines("B05002", [13])),
+        {'key': 'born_in_state', 'icon': 'c-local', 'label': '本地户籍', 'lines': '七普 nativity/born_in_state'},
+        {'key': 'other_state', 'icon': 'c-newcomer', 'label': '本省外市', 'lines': '七普 nativity/other_state'},
+        {'key': 'native_abroad', 'icon': 'c-abroad', 'label': '港澳台及外籍（未单列）', 'lines': '七普 nativity/native_abroad'},
+        {'key': 'foreign_born', 'icon': 'c-immigrant', 'label': '省外流入', 'lines': '七普 nativity/foreign_born'},
     ],
 }
-TOTALS = {"workforce": "C24010_001", "age": "B01001_001", "commute": "C08301_001", "education": "C15003_001",
-          "nativity": "B05002_001"}
-ROW_LABELS = {
-    "workforce": "Employed civilians 16+ by occupation",
-    "age": "Residents by age",
-    "commute": "Workers 16+ by how they get to work",
-    "education": "Adults 25+ by education",
-    "nativity": "Residents by place of birth",
-}
-
+ROW_LABELS = {"workforce": "就业人口职业构成", "age": "年龄构成", "commute": "通勤方式",
+              "education": "受教育程度", "nativity": "人口来源地"}
 
 def largest_remainder(values: dict[str, float], n: int) -> dict[str, int]:
     """Integer counts summing exactly to n, proportional to `values` (Hamilton's method).
@@ -123,38 +79,25 @@ def largest_remainder(values: dict[str, float], n: int) -> dict[str, int]:
     return dict(zip(keys, base))
 
 
-def _value(rec: dict, spec: dict) -> float | None:
-    """Sum of a category's lines (male + female when `female`), or None if any line is missing."""
-    total = 0.0
-    for sign, lines in ((1, spec["plus"]), (-1, spec["minus"])):
-        for l in lines:
-            for off in ([0, spec["female"]] if spec["female"] else [0]):
-                v = rec.get(f"{spec['table']}_{l + off:03d}")
-                if v is None:
-                    return None
-                total += sign * v
-    return max(total, 0.0)
-
-
 def row(rec: dict | None, name: str) -> dict | None:
-    if not rec:
+    data = (rec or {}).get(name)
+    if not data:
         return None
-    total = rec.get(TOTALS[name])
-    if not total or total <= 0:
+    counts = {g["key"]: data.get(g["key"]) for g in GROUPS[name]}
+    if name == "nativity":
+        # A structural zero in this source means the group was not tabulated.
+        counts["native_abroad"] = None
+    if any(v is None for k, v in counts.items() if (name, k) != ("nativity", "native_abroad")):
         return None
-    counts = {}
-    for g in GROUPS[name]:
-        v = _value(rec, g["_spec"])
-        if v is None:
-            return None
-        counts[g["key"]] = round(v)
-    out = {"total": round(total), "counts": counts,
-           "shares": {k: round(v / total, 3) for k, v in counts.items()}}
+    total = sum(v for v in counts.values() if v is not None)
+    if not total:
+        return None
+    out = {"total": total, "counts": counts,
+           "shares": {k: round(v / total, 4) if v is not None else None for k, v in counts.items()}}
     if name in FIGURES:
         out["figures"] = largest_remainder(counts, FIGURES[name])
     if name == "age":
-        med = rec.get("B01002_001")
-        out["median"] = round(med, 1) if med is not None else None
+        out["median"] = None
     if name == "education":
         out["bachelors_plus"] = round((counts["bachelors"] + counts["graduate"]) / total, 4)
     if name == "nativity":
@@ -170,6 +113,8 @@ def specialists(r: dict, nat: dict) -> list[dict]:
         if not a or not b:
             continue
         for k, n in a["counts"].items():
+            if n is None or b["counts"][k] is None:
+                continue
             s, ns = n / a["total"], b["counts"][k] / b["total"]
             if not ns or (s < MIN_SHARE and ns < MIN_SHARE):
                 continue
@@ -195,36 +140,18 @@ def full_row(rec: dict | None, nat: dict | None, reliable: bool) -> dict | None:
 
 
 def build() -> None:
-    acs = load_interim("acs_1yr")
-    cities = json.loads((WEB_DATA / "cities.json").read_text())
-    nat_rec = acs["geos"].get(NATION)
-    national = full_row(nat_rec, None, True)
-    if national is None:
-        raise ValueError("acs_1yr has no national row for the citizen tables (run: pipeline fetch acs_1yr)")
-    national.pop("reliable", None)
+    groups = load_interim("cn_census")["groups"]
+    cities = json.loads((WEB_DATA / "cities.json").read_text(encoding="utf8"))
+    national = full_row(groups["000000"], None, True)
+    national.pop("reliable")
     national["specialists"] = []
-    out = {}
-    for c in cities:
-        out[c["id"]] = full_row(acs["cbsa"].get(c["id"]), national, bool(c.get("metro")))
-    groups = {name: [{k: v for k, v in g.items() if k != "_spec"} for g in gs] for name, gs in GROUPS.items()}
-    year = acs.get("year")
+    out = {c["id"]: full_row(groups.get(c["id"]), national, True) for c in cities}
     doc = {
-        "version": 1,
-        "vintage": acs.get("vintage") or f"ACS {year} 1-year",
-        "year": year,
-        "sources": ["acs_1yr"],
-        "figures": dict(FIGURES),
-        "rows": dict(ROW_LABELS),
-        "groups": groups,
-        "rule": {
-            "specialist_high": SPECIALIST_HIGH, "specialist_low": SPECIALIST_LOW, "min_share": MIN_SHARE,
-            "max_high": MAX_HIGH, "max_low": MAX_LOW,
-            "text": f"Figures are rounded with the largest-remainder method so each row adds up exactly. A "
-                    f"specialist is a category whose share is at least {SPECIALIST_HIGH:g}× or at most "
-                    f"{SPECIALIST_LOW:g}× the national share (categories under {MIN_SHARE:.0%} both here and "
-                    f"nationally are skipped); up to {MAX_HIGH} over- and {MAX_LOW} under-represented are listed. Micropolitan areas are marked unreliable: their 1-year margins "
-                    f"of error are large. Commute shares are of workers, not of all residents.",
-        },
+        "version": 1, "vintage": "第七次全国人口普查（2020）", "year": 2020,
+        "sources": ["cn_census"], "figures": FIGURES, "rows": ROW_LABELS, "groups": GROUPS,
+        "rule": {"specialist_high": SPECIALIST_HIGH, "specialist_low": SPECIALIST_LOW,
+                 "min_share": MIN_SHARE, "max_high": MAX_HIGH, "max_low": MAX_LOW,
+                 "text": "按最大余数法分配小人。各组与全国同口径占比比较。通勤方式无分市统计；来源地以已列人数为分母，港澳台及外籍未单列。"},
         "national": national,
         "cities": out,
     }
@@ -246,10 +173,12 @@ def _check_row(cid: str, r: dict, bad) -> None:
         if list(v.get("counts", {})) != keys or list(v.get("shares", {})) != keys:
             bad(f"{cid}: {name} categories differ from groups")
             continue
-        if any(x is None or x < 0 for x in v["counts"].values()):
-            bad(f"{cid}: {name} has negative or null counts")
-        if abs(sum(v["counts"].values()) - v["total"]) > max(2, 0.001 * v["total"]):
-            bad(f"{cid}: {name} counts sum {sum(v['counts'].values())} != total {v['total']}")
+        if any(not isinstance(x, int) or x < 0 for k, x in v["counts"].items()
+               if not (name == "nativity" and k == "native_abroad" and x is None)):
+            bad(f"{cid}: {name} invalid counts")
+            continue
+        if sum(x for x in v["counts"].values() if x is not None) != v["total"]:
+            bad(f"{cid}: {name} counts disagree with total")
         if name in FIGURES:
             f = v.get("figures") or {}
             if list(f) != keys or sum(f.values()) != FIGURES[name]:
@@ -323,7 +252,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
             bad(f"{cid}: reliable must be a boolean")
     if any(lv == "FAIL" for lv, _ in out[:50]):
         return out[:50]
-    out.append(("PASS", f"citizens.json: {len(cities)} cities, {n_null} with no ACS 1-year citizen tables"))
-    out.append(("NOTE", "citizens.json: cities without a row (Census left them out): "
+    out.append(("PASS", f"citizens.json: {len(cities)} cities, {n_null} with no census composition tables"))
+    out.append(("NOTE", "citizens.json: cities without a row (not published): "
                 + ", ".join(f"{k} {v}" for k, v in row_null.items())))
     return out

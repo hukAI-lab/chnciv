@@ -78,7 +78,9 @@ class BuilderChecksTest(unittest.TestCase):
 
     def test_real_builder_checks_do_not_fail_on_a_dataset_without_their_files(self):
         # A builder's check() must report its missing output as a NOTE, never a FAIL or WARN (see check.py).
-        rep = self.run_with(None)
+        web, interim = dataset()
+        web.pop("lenses.json")  # The miniature core fixture normally ships a single density lens.
+        rep = self.run_with(None, web, interim)
         names = {n for n, _ in check.builder_checks()}
         bad = [(lv, m) for lv, m in rep.lines if lv in ("FAIL", "WARN") and m.split(":")[0] in names]
         self.assertEqual(bad, [])

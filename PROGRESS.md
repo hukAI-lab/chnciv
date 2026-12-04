@@ -3,8 +3,8 @@
 > 每次完成一个 Phase 并通过 `pipeline check` + 视觉验收后，立刻在此打勾并执行 `git commit`，然后开启全新的 Codex 会话推进下一阶段。
 
 ## 当前状态
-- **活跃阶段**：`Phase 2（本地真实统计数据已全部就绪 → 待 Codex Session 2 编码实现与验收）`
-- **基线 Commit**：Phase 1（`6b00e06`）+ 三级行政区悬浮提示（`77c2b29`）已验收提交；全部 10 份 Phase 2 权威统计 CSV 已落盘 `data/raw_cn/{census7,econ,culture,hazards}/` 并登记于 `data/raw_cn/MANIFEST_PHASE2.md`。
+- **活跃阶段**：`Phase 3（Phase 2 已验收并提交 → 待筹备 Phase 3 六专题图层本地真实数据）`
+- **基线 Commit**：Phase 1（`6b00e06`）+ 三级行政区悬浮提示（`77c2b29`）+ Phase 2（城市/五维产出/19 滤镜/市民与区块）已全量验收并提交；下一步由总架构师筹备 Phase 3 真实数据落盘 `data/raw_cn/{energy,transport,history,hazards}/` 后再启动 Codex Session 3。
 
 ---
 
@@ -41,12 +41,12 @@
 - [x] `git commit -m "feat(phase1): china projection, compliant basemap, terrain and hex grid"`
 
 ### Phase 2：333+ 城市、五维产出、19 滤镜与城市视图
-- [ ] 接入七普分县、经济/GDP/行业就业、方言文化圈等中国 `sources`
-- [ ] 生成 `cities.json`、`nation.json`、完整 `states.json` & `counties.json`
-- [ ] 生成 `lenses.json`（19 滤镜，含 `faith_tradition`「方言与地域文化圈」分类滤镜与 `veterans`「少数民族占比」）
-- [ ] 生成 `citizens.json`（市民小人）与 `districts.json`（10 类专业区块与中文城市徽章）
-- [ ] 验证：`uv run python -m pipeline check` + `unittest` + 浏览器抽检北京/上海/深圳/成都/拉萨城市视图与 19 滤镜
-- [ ] `git commit -m "feat(phase2): china cities, yields, 19 county lenses, citizens and districts"`
+- [x] 接入七普分县、经济/GDP/行业就业、方言文化圈等中国 `sources`
+- [x] 生成 `cities.json`、`nation.json`、完整 `states.json` & `counties.json`
+- [x] 生成 `lenses.json`（19 滤镜，含 `faith_tradition`「方言与地域文化圈」分类滤镜与 `veterans`「少数民族占比」）
+- [x] 生成 `citizens.json`（市民小人）与 `districts.json`（10 类专业区块与中文城市徽章）
+- [x] 验证：`uv run python -m pipeline check` + `unittest` + 浏览器抽检北京/上海/深圳/成都/拉萨城市视图与 19 滤镜
+- [x] `git commit -m "feat(phase2): china cities, yields, 19 county lenses, citizens and districts"`
 
 ### Phase 3：能源矿产、高铁基建、55 奇观、贸易廊道、灾害与历代雄关
 - [ ] 生成 `resources.json`（21 类能源与矿产大基地）
@@ -76,3 +76,15 @@
 - `uv run python -m pipeline check` 得到 10 PASS、0 WARN、0 FAIL。全量 unittest 收集 184 项，183 项通过，1 项按既有条件跳过（专题统计滤镜尚未生成）。
 - 1280 × 720 桌面实测首帧、省名随缩放、青藏草地与雪峰、南海附图。390 × 844 手机视口实测小地图开关，展开后与附图无重叠。
 - **Architect 视觉验收与精修（已通过）**：① `world.py` `classify_relief` 要求 `PEAKS` 同步满足 `mean >= 2600`，彻底消除台湾省中高山的错误雪峰（台湾 26 格全转为青翠 `MOUNTAINS/HILLS/FLAT`）；② `map.js` 优化中文省名尺寸比例与碰撞退让，使 `河北`、`安徽`、`江西` 全部清晰现身且无重叠；③ 将右下角 `南海诸岛` 附图框升级为与左下角小地图一致的深海蓝渐变 + 鎏金双边框 + 鎏金十段线，并调精尺寸确保不遮挡台湾岛。1440×900 实拍终验 0 JS 报错、`pipeline check` 10 PASS / 0 FAIL、`unittest` 184 项全绿。
+
+
+### Phase 2（2026-12-04）
+- 已按清单的 SHA-256 前缀核对全部 10 份本地 CSV，使用标准库离线生成 8 份统计产物。来源目录共 8 个来源、19 个文件（含 Phase 1 的 9 个底图文件）。
+- 共 339 城、34 省、2,875 县。北京为唯一首都，339 个铭牌各占一个国内陆地格；2,843 县有市县归属，32 县的 `cbsa` 为空。各市 footprint 使用七点多数规则并包含本城锚点。与 `77c2b29` 比对，县级 `city` 字段及三级 Tooltip 保持原样。
+- 339/339 城有 GDP。按 CSV 的年份，2015 年 4 城、2021 年 217 城、2023 年 4 城、2024 年 114 城。市级收入覆盖 36 城，其中南宁、海口的记录标为 2021 年，其余 34 城标为 2024 年。县级优先采用市级收入，缺测回退至 2024 年省级记录；城乡收入比使用同一地区、同一行的城镇收入除以农村收入。
+- 五维产出按粮食、生产力、金币、科技、文化分别覆盖 337、336、339、337、339 城。就业门类缺项保留空值，批零合计只计一次，市县同码的 79 条相同就业观测去重。人口增长为同一地区时序的复合年均率，90 城采用 2020–2024，249 城采用 2010–2020。
+- 县级人口与密度覆盖 2,868/2,875（99.76%），地图人口守恒比 100.00%。少数民族占比覆盖 2,842 县，县级方言 13 类及灾害频次均覆盖全部 2,875 县。1,305 县记录至少一次强震或热带气旋影响。收入、房价、宽带覆盖 2,848 县，床位及宜居指数覆盖 2,874 县。县级地表占比覆盖 2,873 县，西沙区、南沙区缺有效陆地观测，保留空值。
+- 通勤时长仅覆盖中规院监测的 45 城、505 县，主图 354/5,847 个国内格有值。门禁逐格检查通勤值与所属县一致，将这一采样限制记为 NOTE。其余县级数值滤镜在本省内做人口加权，主县缺测留空。港澳格的收入与少数民族占比为空，每千人床位分别采用 CSV 的 4.89、2.59。
+- 336 城有市民构成，港澳台留空。七普缺分市通勤方式，所有城市该行均为空。就业与年龄行按最大余数法分配 20/10 个小人。来源地中的港澳台及外籍未单列，计数和占比保留空值。10 类专业区均有授予，207 城获得徽章，159 条逐市公开依据可回查；仅有历史、港口等事实依据时，相关就业人数与区位商留空。
+- `uv run python -m pipeline check` 得到 35 PASS、0 WARN、0 FAIL；`uv run python -m unittest discover -s tests` 运行 181 项，全部通过。浏览器抽检北京、上海、深圳、成都、西安、拉萨城市视图，北京显示首都星标。逐一操作 18 个数值滤镜与 1 个分类滤镜，均有刷选反馈，抽检时控制台无 JS 错误。界面原有英文文案、美元显示及累计增长措辞归入 Phase 4。
+- **Architect 视觉验收与精修（已通过）**：① 拆分 `lenses.py` 中重复的 `description`/`note` 字段，并精简 3 个滤镜标题（`可支配收入`、`医疗床位数`、`方言文化圈`），消除图例重复与卡片省略号截断；② 修复 `web/js/app/search.js` 仅保留 ASCII 导致无法搜中文地名的正则问题（改为 Unicode `\p{L}\p{N}`），支持直接搜 `北京`/`深圳`/`香港`/`粤`；③ 优化 `districts.py` `badge_for()` 排序：首都北京保持 `首都`，其余城市优先展示主导行业专业区（深圳/苏州/广州/宁波→`工业重镇`，香港→`金融中心`，澳门→`文体名城`，上海/杭州/成都/武汉/西安/南京→`科教名城`），无达标行业区时回退地标/行政中心；④ `yields.py` 为港澳台启用已披露门类就业合计（香港 `3,669,000`、澳门 `376,000`、台湾 `11,590,000`），同时保持五维产出公式与 `check.py` 严格一致。重建并终验 `pipeline check` 35 PASS / 0 WARN / 0 FAIL、`unittest` 181 项全绿、浏览器实拍 4 项修复全通过且 0 JS 报错。

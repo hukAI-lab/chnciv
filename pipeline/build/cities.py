@@ -1,4 +1,4 @@
-"""First-screen city and national skeletons, with existing city placement helpers."""
+"""Chinese administrative seats, metropolitan footprints, rankings and national statistics."""
 
 from __future__ import annotations
 
@@ -6,10 +6,11 @@ import math
 import re
 
 from ..core.hexgrid import HexGrid
-from ..core.store import write_web
-from .yields import INDUSTRY_LINES, YIELDS, economy
+from ..core.geo import MapProjection
+from ..core.store import load_interim, write_web
+from .yields import CN_INDUSTRIES, CN_YIELDS, area_profile
 
-REQUIRES = ["_world"]
+REQUIRES = ["_world", "cn_boundaries", "cn_economy", "cn_culture"]
 PRODUCES = ["cities.json", "nation.json"]
 
 NON_CONUS = {"AK", "HI", "PR"}
@@ -112,7 +113,7 @@ def free_cell(grid: HexGrid, owner, taken: set, cell: int, x: float, y: float, s
 
 FOOTPRINT_MAJORITY = 4  # of a cell's 7 county samples
 PEERS = 5
-RANK_KEYS = ["population", "gdp", "gdp_per_capita", "growth"] + [y["key"] for y in YIELDS]
+RANK_KEYS = ["population", "gdp", "gdp_per_capita", "growth"] + [y["key"] for y in CN_YIELDS]
 
 
 def footprints(world: dict, members: dict[str, list[str]]) -> dict[str, set[int]]:
@@ -167,16 +168,38 @@ def add_ranks(cities: list[dict]) -> None:
         c["peers"] = [cities[j]["id"] for _, j in near[:PEERS]]
 
 
-def empty_economy():
-    return {**economy({}), "growth": None, "growth_years": None}
-
-
 def build() -> None:
-    descriptions = {"food": "农业就业", "production": "工业与建筑业就业", "gold": "地区生产总值",
-                    "science": "科学与专业服务就业", "culture": "文化相关行业就业"}
-    yields = [{**y, "unit": "cny" if y["key"] == "gold" else y["unit"],
-               "description": descriptions[y["key"]]} for y in YIELDS]
-    write_web("cities.json", [])
-    write_web("nation.json", {"vintage": "地理底图 · 统计待补", "year": None, "gdp_vintage": None,
-                              "nation": empty_economy(), "yields": yields,
-                              "industries": {k: label for k, (_, label) in INDUSTRY_LINES.items()}})
+    w = load_interim("_world")
+    econ, living = load_interim("cn_economy"), load_interim("cn_culture")["living"]
+    abbrs = {s["fips"]: s["abbr"] for s in load_interim("cn_boundaries")["states"]}
+    grid, proj = HexGrid(**w["grid"]), MapProjection(**w["projection"])
+    fps = footprints(w, {k: v["counties"] for k, v in econ["cities"].items()})
+    cities = []
+    for code, seat in econ["cities"].items():
+        x, y = proj(seat["lon"], seat["lat"])
+        cities.append({**area_profile(econ, living, "city", code), "id": code,
+                       "name": seat["city_name"], "full": seat["city_name"], "states": [abbrs[code[:2]]],
+                       "metro": True, "capital": code == "110000", "seat_type": seat["seat_type"],
+                       "counties": sorted(seat["counties"]), "x": round(x, 3), "y": round(y, 3)})
+    cities.sort(key=lambda c: -c["population"])
+    taken = set()
+    for c in cities:
+        x, y = c["x"], c["y"]
+        state = w["states"].index(c["id"][:2])
+        cell = nearest_land(grid, w["owner"], grid.cell_at(x, y), x, y, state)
+        if cell < 0:
+            raise ValueError(f"No land near {c['name']}")
+        if cell in taken:
+            cell = free_cell(grid, w["owner"], taken, cell, x, y, state)
+            if cell is None:
+                raise ValueError(f"No free banner cell for {c['name']}")
+        c.update(cell=cell, footprint=sorted(fps.get(c["id"], set()) | {cell}))
+        taken.add(cell)
+    add_ranks(cities)
+    write_web("cities.json", cities)
+    write_web("nation.json", {"vintage": "七普就业（港澳台 2024）与 2010–2024 常住人口",
+                              "year": 2024, "gdp_vintage": "各地公布年份 2015–2024，人民币当年价",
+                              "growth_note": "人口取地区最新观测，增长为 2020 至末年或 2010–2020 的复合年均率。",
+                              "income_note": "median_income 为全体居民人均可支配收入，home_value 为住宅均价（元/平方米）。",
+                              "nation": area_profile(econ, living, "national", "000000"),
+                              "yields": CN_YIELDS, "industries": CN_INDUSTRIES})

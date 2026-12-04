@@ -68,3 +68,17 @@ class Growth:
             return None, "estimates use a different county list"
         g = self._window(rec["pop"])
         return (g, None) if g is not None else (None, f"|growth| > {MAX_GROWTH:.0%}")
+
+
+def population_profile(series):
+    """Latest published observation and comparable annualized intercensal growth."""
+    observed = {int(y): p for y, p in series.items() if p is not None}
+    end = max(observed, default=None)
+    start = 2020 if end is not None and end > 2020 else 2010
+    growth = years = None
+    if end is not None and start < end and observed.get(start, 0) > 0 and observed[end] > 0:
+        annual = (observed[end] / observed[start]) ** (1 / (end - start)) - 1
+        if abs(annual) <= MAX_GROWTH:
+            growth, years = round(annual, 6), [start, end]
+    return {"population": observed.get(end), "population_year": end, "pop_series": series or None,
+            "growth": growth, "growth_years": years}

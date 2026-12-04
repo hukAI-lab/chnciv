@@ -325,3 +325,66 @@ def sum_counties(fips_list: list[str], bea: dict, combos: dict, pop: dict, estim
             acc += v * share
         out[line] = round(acc) if acc is not None else None
     return out, split
+
+
+# GB/T 4754 sections retain the browser's industry keys. Wholesale and retail
+# are published together (F); S and T share the public administration slot.
+GB = {
+    "A": ("agriculture", "农林牧渔业"), "B": ("mining", "采矿业"), "C": ("manufacturing", "制造业"),
+    "D": ("utilities", "电力、热力、燃气及水生产和供应业"), "E": ("construction", "建筑业"),
+    "F": ("retail", "批发和零售业"), "G": ("transportation", "交通运输、仓储和邮政业"),
+    "H": ("accommodation", "住宿和餐饮业"), "I": ("information", "信息传输、软件和信息技术服务业"),
+    "J": ("finance", "金融业"), "K": ("real_estate", "房地产业"), "L": ("admin", "租赁和商务服务业"),
+    "M": ("professional", "科学研究和技术服务业"), "N": ("management", "水利、环境和公共设施管理业"),
+    "O": ("other", "居民服务、修理和其他服务业"), "P": ("education", "教育"),
+    "Q": ("health", "卫生和社会工作"), "R": ("arts", "文化、体育和娱乐业"),
+    "S": ("public_admin", "公共管理、社会保障和社会组织"), "T": ("public_admin", "国际组织"),
+}
+CN_INDUSTRIES = {key: label for key, label in GB.values()} | {
+    "public_admin": "公共管理、社会保障、社会组织及国际组织", "wholesale": "批发业（已合并入批发和零售业）"}
+SECTIONS = {"food": "A", "production": "BCDE", "gold": "", "science": "IM", "culture": "PR"}
+CN_YIELDS = [
+    {**y, "label": label, "industries": [GB[k][0] for k in SECTIONS[y["key"]]],
+     "unit": "cny" if y["key"] == "gold" else "workers",
+     "description": "地区生产总值（当年价人民币元）" if y["key"] == "gold" else
+                    "、".join(GB[k][1] for k in SECTIONS[y["key"]]) + "就业人数"}
+    for y, label in zip(YIELDS, ("粮食", "生产力", "金币", "科技", "文化"))
+]
+
+
+def section_sum(workers, codes):
+    values = [workers.get(k) for k in codes]
+    return sum(values) if all(v is not None for v in values) else None
+
+
+def disclosed_sum(workers, codes, *, min_sections=1, require_any=()):
+    """Sum disclosed sections for regional labor tables (e.g. HK/Macao/Taiwan) that omit negligible sectors."""
+    exact = section_sum(workers, codes)
+    if exact is not None:
+        return exact
+    observed = {k: v for k, v in workers.items() if v is not None}
+    if len(observed) < min_sections:
+        return None
+    if require_any and not any(k in observed for k in require_any):
+        return None
+    vals = [observed[k] for k in codes if k in observed]
+    return sum(vals) if vals else None
+
+
+def area_profile(econ, living, level, code):
+    from .growth import population_profile
+
+    area = econ["areas"][level][code]
+    workers = econ["employment"].get(code, {})
+    jobs = {key: workers.get(k) for k, (key, _) in GB.items()}
+    jobs.update(wholesale=None, public_admin=disclosed_sum(workers, "ST", min_sections=10, require_any=("S",)))
+    return {
+        **population_profile(econ["series"].get(code, {})),
+        "jobs": jobs, "employed": disclosed_sum(workers, GB, min_sections=10),
+        "yields": {k: section_sum(workers, codes) if codes else area["gdp_cny"] for k, codes in SECTIONS.items()},
+        "gdp": area["gdp_cny"], "gdp_year": area["year"], "gdp_by_industry": None,
+        "gdp_estimated": None, "gdp_undisclosed": None,
+        "median_income": area["disposable_income_cny"], "median_rent": None,
+        "home_value": living[level].get(code, {}).get("home_cny_m2"),
+        "rent_burden": None, "unemployment": None,
+    }

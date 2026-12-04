@@ -5,53 +5,21 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pipeline.build import disasters, lenses
+from pipeline.build import counties, disasters, lenses
 from pipeline.sources import noaa_billion, openfema
 
 
-class FaithTest(unittest.TestCase):
-    def rec(self, **kw):
-        base = {"pop": 1000, "adherents": 600, "evangelical": 100, "mainline": 50, "black_protestant": 0,
-                "catholic": 150, "orthodox": 0, "other": 300, "lds": 280}
-        return {**base, **kw}
+class CountyMetricsTest(unittest.TestCase):
+    def test_missing_or_zero_denominator(self):
+        self.assertIsNone(counties.divide(None, 10))
+        self.assertIsNone(counties.divide(5, 0))
+        self.assertEqual(counties.divide(0, 10), 0)
 
-    def test_rate_is_computed_from_counts(self):
-        f = lenses.faith_county(self.rec())
-        self.assertAlmostEqual(f["faith"], 60.0)
-
-    def test_lds_is_split_out_of_other(self):
-        f = lenses.faith_county(self.rec())
-        self.assertEqual(f["trad"]["other"], 20)
-        self.assertEqual(f["trad"]["lds"], 280)
-        cats = [c["id"] for c in lenses.FAITH_CATEGORIES]
-        self.assertEqual(cats[lenses.dominant_tradition(f["trad"])], "lds")
-
-    def test_blank_total_is_null_not_zero(self):
-        self.assertIsNone(lenses.faith_county(self.rec(adherents=None)))
-        self.assertIsNone(lenses.faith_county(None))
-
-    def test_no_adherents_has_no_dominant_tradition(self):
-        zero = {c["id"]: 0 for c in lenses.FAITH_CATEGORIES}
-        self.assertIsNone(lenses.dominant_tradition(zero))
-
-    def test_categories_match_the_contract(self):
-        self.assertEqual([c["id"] for c in lenses.FAITH_CATEGORIES],
-                         ["evangelical", "mainline", "black_protestant", "catholic", "orthodox", "lds", "other"])
-
-
-class AmenitiesTest(unittest.TestCase):
-    def test_index_centres_on_100_and_never_imputes(self):
-        places = {
-            "a": {"mhlth": 10, "depression": 20, "ghlth": 10, "lpa": 20},
-            "b": {"mhlth": 20, "depression": 30, "ghlth": 20, "lpa": 30},
-            "c": {"mhlth": None, "depression": 30, "ghlth": 20, "lpa": 30},
-        }
-        idx, stats = lenses.amenities_by_county(places, ["a", "b", "c", "d"])
-        self.assertAlmostEqual(idx["a"], 110.0)  # one SD better on all four measures
-        self.assertAlmostEqual(idx["b"], 90.0)
-        self.assertIsNone(idx["c"])  # a measure missing (e.g. Kentucky in PLACES 2025)
-        self.assertIsNone(idx["d"])  # no PLACES row
-        self.assertAlmostEqual(stats["mhlth"][0], 15.0)
+    def test_amenities_direction_center_and_missing(self):
+        rows = [dict(zip(("beds_per_1000", "green_m2_per_person", "pm25"), vals))
+                for vals in ((3, 8, 10), (1, 2, 30), (None, None, None))]
+        counties.amenities(rows)
+        self.assertEqual([r["amenities"] for r in rows], [110, 90, None])
 
 
 class DeclarationsTest(unittest.TestCase):
@@ -103,7 +71,7 @@ class ChecksTest(unittest.TestCase):
             self.assertEqual({lv for lv, _ in disasters.check(tmp)}, {"NOTE"})
             self.assertEqual({lv for lv, _ in lenses.check(tmp)}, {"NOTE"})
             (Path(tmp) / "lenses.json").write_text(json.dumps({"vintage": "x", "groups": [], "lenses": []}))
-            self.assertEqual({lv for lv, _ in lenses.check(tmp)}, {"NOTE"})
+            self.assertEqual({lv for lv, _ in lenses.check(tmp)}, {"FAIL"})
 
     def doc(self):
         cols = ["geoid", "total", *disasters.TYPE_IDS, "last_date"]
@@ -143,12 +111,10 @@ class ContractTest(unittest.TestCase):
 
     def test_built_lenses(self):
         path = Path(__file__).resolve().parents[1] / "web" / "data" / "lenses.json"
-        if not path.exists():
-            self.skipTest("web/data/lenses.json not built")
         by_id = {l["id"]: l for l in json.loads(path.read_text())["lenses"]}
-        if "faith" not in by_id:
-            self.skipTest("faith/wellbeing/disaster/veteran lenses not built yet")
-        self.assertEqual(by_id["faith"]["domain"], [0, 100])
+        self.assertEqual(len(by_id), 19)
+        self.assertEqual(len(by_id["faith_tradition"]["categories"]), 13)
+        self.assertIn("十万人", by_id["faith"]["unit"])
         self.assertEqual(by_id["faith_tradition"]["format"], "category")
         for lid in ("faith", "faith_tradition", "amenities", "disasters"):
             self.assertTrue(by_id[lid].get("note"), lid)
