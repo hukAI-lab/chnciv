@@ -101,7 +101,7 @@ class ChineseStatisticsTest(unittest.TestCase):
         years = Counter(c["gdp_year"] for c in self.cities.values())
         self.assertEqual(years, {2025: 339})
         self.assertEqual(Counter(tuple(c["growth_years"]) for c in self.cities.values()),
-                         {(2010, 2020): 249, (2020, 2024): 90})
+                         {(2020, 2025): 325, (2020, 2024): 6, (2010, 2020): 8})
         self.assertTrue(all(c["gdp"] == c["yields"]["gold"] > 0 for c in self.cities.values()))
         nat = read("nation")["nation"]
         self.assertEqual(nat["yields"]["production"], 5707134 + 116687963 + 5685163 + 73711937)

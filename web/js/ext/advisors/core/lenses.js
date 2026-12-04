@@ -49,7 +49,7 @@ export function growthLens(data, by = "metros") {
       domain: symDomain(vals), ramp: GROWTH_RAMP, higher_is: "neutral", source: "cn_economy",
       description: by === "states"
         ? `各省级行政区常住人口复合年均增长率（${yrs}）。`
-        : "各城市常住人口复合年均增长率（重点城市 2020–2024，其余城市 2010–2020，具体区间见各城详情）。灰色地格暂无城市增长数据。",
+        : "各城市常住人口复合年均增长率（325 城 2020–2025，其余未披露 2025 城按 2020–2024 或 2010–2020，具体区间见各城详情）。灰色地格暂无城市增长数据。",
       values,
     };
   });

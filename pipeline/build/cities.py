@@ -199,10 +199,10 @@ def build() -> None:
         taken.add(cell)
     add_ranks(cities)
     write_web("cities.json", cities)
-    write_web("nation.json", {"vintage": "七普就业（港澳台 2024）与 2010–2024 常住人口",
-                              "year": 2024, "gdp_vintage": "2025 年各地统计公报与统一核算，人民币当年价",
+    write_web("nation.json", {"vintage": "七普就业（港澳台 2024）与 2010–2025 常住人口",
+                              "year": 2025, "gdp_vintage": "2025 年各地统计公报与统一核算，人民币当年价",
                               "gdp_by_year": {"2025": 140187900000000},
-                              "growth_note": "人口取地区最新观测，增长为 2020 至末年或 2010–2020 的复合年均率。",
+                              "growth_note": "人口取地区最新观测，增长为 2020 至末年（全国、34 省及 325 城为 2020–2025）或 2010–2020 的复合年均率。",
                               "income_note": "median_income 为全体居民人均可支配收入，home_value 为住宅均价（元/平方米）。",
                               "nation": area_profile(econ, living, "national", "000000"),
                               "yields": CN_YIELDS, "industries": CN_INDUSTRIES})

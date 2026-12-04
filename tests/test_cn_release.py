@@ -122,8 +122,15 @@ class ChinaReleaseTests(unittest.TestCase):
         self.assertEqual(cities_by_id["460400"]["gdp"], 103_034_000_000)
         self.assertEqual(cities_by_id["654000"]["gdp"], 193_627_000_000)  # Yili direct (no Tacheng/Altay double count)
         self.assertEqual(self.data["nation"]["gdp_by_year"], {"2025": 140_187_900_000_000})
+        self.assertEqual(self.data["nation"]["year"], 2025)
         self.assertEqual(self.data["nation"]["nation"]["gdp"], 140_187_900_000_000)
         self.assertEqual(self.data["nation"]["nation"]["gdp_year"], 2025)
+        self.assertEqual(self.data["nation"]["nation"]["population"], 1_404_890_000)
+        self.assertEqual(self.data["nation"]["nation"]["population_year"], 2025)
+        self.assertTrue(all(s.get("population_year") == 2025 for s in self.data["states"]))
+        self.assertEqual((cities_by_id["310000"]["population"], cities_by_id["310000"]["population_year"]), (24_854_100, 2025))
+        self.assertEqual((cities_by_id["460400"]["population"], cities_by_id["460400"]["population_year"]), (1_028_700, 2025))
+        self.assertEqual((cities_by_id["220500"]["population"], cities_by_id["220500"]["pop_series"]["2020"]), (1_147_000, 1_302_778))
         # 5. Second-auditor fixes: Jinshanling in Hebei/Chengde, no Qiongzhou road bridge, no air freight overcount,
         #    offshore oil/gas cbsa=None with Chinese unit, and restored Home key / Chinese cityView labels.
         self.assertEqual((mil_by_name["金山岭长城"]["state"], mil_by_name["金山岭长城"]["cbsa"], mil_by_name["金山岭长城"]["county"]), ("冀", "130800", "130824"))
