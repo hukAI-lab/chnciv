@@ -136,7 +136,7 @@ def build():
                 land = sum(k >= 0 for k in samples) / 7 or 1
                 vals.append(round(sum(p for _, p in parts) / (land * area), 4) if parts else None)
             note = "地图按七点采样分配县人口，未命中县归入代表格，再除以格内陆地面积。"
-        elif lid in ("faith_tradition", "commute"):
+        elif lid in ("faith_tradition", "commute", "disasters"):
             vals = [rows[k][col] if o >= 0 and k >= 0 else None for o, k in zip(w["owner"], w["county"])]
             if lid == "faith_tradition":
                 vals = [category_ids[v] if v is not None else None for v in vals]
@@ -144,9 +144,11 @@ def build():
                 extra["categories"] = CATEGORIES
                 fmt = "category"
                 note = "覆盖全部 2,875 县（含 609 县精校与少数民族语言区口径）；混合格取主县类别。"
-            else:
+            elif lid == "commute":
                 description = "重点城市常住居民平均单程通勤时长。"
                 note = f["description"]
+            else:
+                note = "混合格取主县去重事件数。"
         else:
             vals = _spread(weights, [r[col] for r in rows], 5)
             # Do not paint a county with an unpublished value using its neighbour's estimate.
@@ -155,8 +157,6 @@ def build():
                 primary = rows[k][col] if w["owner"][i] >= 0 and k >= 0 else None
                 if primary is None or vals[i] is None:
                     vals[i] = primary
-            if lid == "disasters":
-                vals = [round(v) if v is not None else None for v in vals]
             note = "混合格在本省内按人口加权；主县缺测留空。"
         domain = [0, len(CATEGORIES) - 1] if fmt == "category" else percentile_domain(vals, scale == "log")
         if domain is None or domain[0] == domain[1]:

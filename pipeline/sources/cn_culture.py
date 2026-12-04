@@ -1,4 +1,4 @@
-"""Local culture, quality-of-life indicators, district evidence and hazard counts."""
+"""Local culture, quality-of-life indicators and district evidence."""
 from ..core.source import SourceInfo
 from ._local import LocalSource, csv_rows
 
@@ -19,14 +19,3 @@ class Culture(LocalSource):
             evidence.setdefault(row["city_id"], {})[row["district_id"]] = row
         return {"counties": counties, "living": living, "evidence": evidence,
                 "_files": self.files, "vintage": "2022–2024"}
-
-
-class HazardCounts(LocalSource):
-    files = ("hazards/county_counts.csv",)
-    info = SourceInfo("cn_hazard_counts", "分县强震与热带气旋影响频次", "USGS ComCat / JMA RSMC Tokyo",
-                      "https://earthquake.usgs.gov/", "见清单所列发布方条款",
-                      "2000–2025，M≥5.0 强震与 TS+ 热带气旋影响县的去重事件计数。", ["灾害滤镜"])
-
-    def process(self):
-        counts = {r["geoid"]: r["event_count"] for r in csv_rows(self.files[0], integers="event_count")}
-        return {"counts": counts, "_files": self.files, "vintage": "2000–2025"}

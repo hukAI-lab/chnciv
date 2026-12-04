@@ -599,13 +599,15 @@ def _check_resource_summary(r: Report, summary, types: dict, items: list) -> Non
     """summary.national/states recomputed from the items: counts and value sums must match."""
     if not need_keys(r, "resources.json summary", summary, ["note", "national", "states"]):
         return
-    expect_n: dict = defaultdict(lambda: [0, 0])
-    expect_s: dict = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    expect_n: dict = defaultdict(lambda: [0, 0, 0])
+    expect_s: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
     for it in items:
-        v = it.get("value") if is_num(it.get("value")) else 0
+        v = it.get("value")
         for row in [expect_n[it.get("type")]] + ([expect_s[it["state"]][it.get("type")]] if it.get("state") else []):
             row[0] += 1
-            row[1] += v
+            if is_num(v):
+                row[1] += v
+                row[2] += 1
 
     def same(what, got, want, t):
         if not (isinstance(got, dict) and {"count", "value", "unit"} <= got.keys()):
@@ -614,6 +616,8 @@ def _check_resource_summary(r: Report, summary, types: dict, items: list) -> Non
             return f"{what}: count/unit {got['count']}/{got['unit']!r} do not match the items ({want[0]})"
         if t in NOT_ADDITIVE:
             return None if got["value"] is None else f"{what}: value must be null (play areas are not additive)"
+        if not want[2] and got["value"] is None:
+            return None
         if not is_num(got["value"]) or abs(got["value"] - want[1]) > 1:
             return f"{what}: value {got['value']!r} != sum of item values {round(want[1])}"
         return None
@@ -961,7 +965,7 @@ def run_builder_checks(r: Report, web_dir: Path, checks=None) -> None:
             r._add(level, f"{name}: {msg}")
 
 
-def check_china_geography(r, docs, interim, web_dir):
+def check_china_geography(r, docs, interim):
     from .core.geo import MapProjection
     from .core.hexgrid import HexGrid
 
@@ -1007,18 +1011,61 @@ def check_china_geography(r, docs, interim, web_dir):
             r.fail("_world: inconsistent county samples or projection")
     if {s["id"] for s in docs.get("sources.json") or []} != {
             "cn_boundaries", "cn_dem", "cn_landcover", "cn_natural_earth",
-            "cn_census", "cn_economy", "cn_culture", "cn_hazard_counts"}:
-        r.fail("sources.json: expected eight local China sources")
+            "cn_census", "cn_economy", "cn_culture", "cn_energy", "cn_transport", "cn_history", "cn_hazards"}:
+        r.fail("sources.json: expected eleven local China sources")
     if any("city" not in c for c in w["counties"]):
         r.fail("world.json: missing county city field for three-level tooltips")
-    resources = docs.get("resources.json") or {}
-    if resources.get("items") != [] or len(resources.get("types", [])) != 21:
-        r.fail("resources.json: expected 21 type definitions and no sites")
-    for name in ("infrastructure", "military", "wonders", "trade", "disasters"):
-        if (web_dir / (name + ".json")).exists():
-            r.fail(f"unexpected optional layer in Phase 2: {name}.json")
     if not r.failed:
         r.ok(f"China geography: 34 provinces, 2875 counties, {len(names)} named rivers, ten inset dashes and six labels")
+
+
+def check_china_layers(r, docs, web_dir):
+    from .build._cn_layers import read_json
+    from .build.resources import TYPE_STYLE
+    from .build.states import energy_summary
+
+    resources = docs.get("resources.json") or {}
+    types = [tid for tid, *_ in TYPE_STYLE]
+    if ([t["id"] for t in resources.get("types", [])] != types
+            or {i["type"] for i in resources.get("items", [])} != set(types)):
+        r.fail("resources.json: expected mapped sites for all 21 resource types in icon order")
+    else:
+        energy = resources["summary"]["states"]
+        if any(s["energy"] != energy_summary(energy.get(s["abbr"], {})) for s in docs["states.json"]):
+            r.fail("states.json: provincial energy does not match mapped resource sites")
+        else:
+            r.ok("China resources: all 21 mapped types and matching provincial energy totals")
+    layers = {}
+    for name in ("infrastructure", "military", "wonders", "trade", "disasters"):
+        file = f"{name}.json"
+        layers[name] = _load(r, web_dir, file, required=True)
+
+    hazards = layers["disasters"]
+    counties = docs["counties.json"]
+    if hazards and counties:
+        expected = {g: total for g, total, *_ in hazards["fema"]["counties"]["rows"]}
+        i = counties["columns"].index("disasters")
+        j = counties["columns"].index("geoid")
+        actual = {row[j]: row[i] for row in counties["rows"]}
+        world = docs["world.json"]
+        geoids = [c["geoid"] for c in world["counties"]]
+        values = [expected.get(geoids[c]) if o >= 0 and c >= 0 else None
+                  for o, c in zip(world["owner"], world["county"])]
+        lens = next((l for l in docs["lenses.json"]["lenses"] if l["id"] == "disasters"), {})
+        if expected != actual or values != lens.get("values"):
+            r.fail("disasters.json, counties.json and the disasters lens disagree")
+        else:
+            r.ok(f"China hazards: {len(expected)} county counts agree with the disasters lens")
+
+    military = layers["military"]
+    if military and (web_dir / "districts.json").exists():
+        districts = read_json(web_dir, "districts.json")["cities"]
+        if any(not any(d["id"] == "encampment" and d.get("tier") == tier["tier"]
+                       for d in districts.get(cid, {}).get("districts", []))
+               for cid, tier in military["cities"].items()):
+            r.fail("districts.json: mapped historical city tiers disagree with encampments")
+        else:
+            r.ok(f"China history: {len(military['cities'])} mapped city tiers agree with district awards")
 
 
 def check_china_statistics(r, docs, web_dir, ctx, world_interim):
@@ -1111,8 +1158,9 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     world_interim = wi.get("data") if wi else None
     if china:
         if not r.failed:
-            check_china_geography(r, docs, world_interim, web_dir)
+            check_china_geography(r, docs, world_interim)
             check_china_statistics(r, docs, web_dir, ctx, world_interim)
+            check_china_layers(r, docs, web_dir)
         quality_rivers(r, ctx)
         from .build import BUILDERS
         active = [(name, mod.check) for name, mod in BUILDERS.items() if callable(getattr(mod, "check", None))]

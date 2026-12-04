@@ -9,7 +9,9 @@ from .world import PCT
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, write_web
 
-REQUIRES = ["_world", "cn_boundaries", "cn_landcover", "cn_census", "cn_economy", "cn_culture", "cn_hazard_counts"]
+from .disasters import COUNTY_RULE, hazard_statistics
+
+REQUIRES = ["_world", "cn_boundaries", "cn_landcover", "cn_census", "cn_economy", "cn_culture", "cn_hazards"]
 PRODUCES = ["counties.json"]
 LAND = ("forest", "crop", "pasture", "developed")
 COLUMNS = (
@@ -47,7 +49,7 @@ DETAILS = {
     "faith": ("cn_culture", "项/十万人", "（全国重点文保单位数 + 国家级非遗项目数）× 100000 ÷ 县常住人口；缺任一项留空。"),
     "faith_tradition": ("cn_culture", "文化圈", "《中国语言地图集》分县优势方言与地域文化圈，边界内也可能并存多种语言。"),
     "amenities": ("cn_culture", "指数", "2024 年省级每千人床位、人均绿地为正向，31 城实测 PM2.5 为负向。按有观测的县逐项标准化，取可用 z 分均值后以有效县均值居中，100 为平均，每单位差乘 10。"),
-    "disasters": ("cn_hazard_counts", "次", "2000–2025 强震（M≥5.0）与热带气旋（TS+）县级频次；洪涝及地质灾害明细待 Phase 3 补充。"),
+    "disasters": ("cn_hazards", "次", COUNTY_RULE),
     "veterans": ("cn_census", "人", "七普分县少数民族常住人口。"),
     "veterans_pct": ("cn_census", "占比", "七普少数民族常住人口 ÷ 同县常住人口。"),
 }
@@ -104,7 +106,7 @@ def county_stats(g, city_id, census, econ, culture, hazards):
         "uninsured": region["beds_per_1000"], "beds_per_1000": region["beds_per_1000"],
         "green_m2_per_person": region["green_m2_per_person"], "pm25": local.get("pm25"),
         "faith": divide(100000 * (heritage + ich), c["population"]) if heritage is not None and ich is not None else None,
-        "faith_tradition": group["dialect_group"], "disasters": hazards[g],
+        "faith_tradition": group["dialect_group"], "disasters": hazards[g]["total"],
     }
 
 
@@ -153,7 +155,8 @@ def build():
     proj, grid = MapProjection(**w["projection"]), HexGrid(**w["grid"])
     econ = load_interim("cn_economy")
     census = load_interim("cn_census")["counties"]
-    culture, hazards = load_interim("cn_culture"), load_interim("cn_hazard_counts")["counts"]
+    culture = load_interim("cn_culture")
+    hazards, _ = hazard_statistics(load_interim("cn_hazards"), w["counties"])
     raster = load_interim("cn_landcover")
     membership = {g: cid for cid, seat in econ["cities"].items() for g in seat["counties"]}
     sampled = defaultdict(Counter)

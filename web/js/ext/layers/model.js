@@ -103,10 +103,17 @@ export function createModel(w) {
         kind: "wonder", data: x, cell: x.cell, wkind: x.kind, prio: (x.rank || 99) * 4 + k * 0.01, minRpx: SITE_RULES.wonder.minRpx(),
         pref: 90, variant: hashStr(x.id) % 3, motif: wonderMotif(x),
       }));
-      m.parks = (data?.wonders || []).filter((x) => x.kind === "natural" && Array.isArray(x.cells) && x.cells.length > 1)
+      m.parks = (data?.wonders || []).filter((x) => Array.isArray(x.cells) && x.cells.length > 1)
         .map((x) => ({ wonder: x, ...prepareCellSet(w, x.cells) }));
     } else if (name === "trade") {
-      m.routes = data ? prepareRoutes(w, data) : [];
+      if (data?.units?.value_cny) {
+        // The painter uses this slot for relative line weights. Keep the source row for hover details.
+        const byRank = new Map(data.routes.map((r) => [r.rank, r]));
+        const weighted = data.routes.map((r) => ({ ...r, value_musd: r.value_cny / 1e6 }));
+        m.routes = prepareRoutes(w, { ...data, routes: weighted }).map((r) => ({ ...r, route: byRank.get(r.route.rank) }));
+      } else {
+        m.routes = data ? prepareRoutes(w, data) : [];
+      }
     }
     place(m);
     m._vis.clear();

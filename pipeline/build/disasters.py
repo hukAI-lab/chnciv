@@ -1,208 +1,116 @@
-"""disasters.json – FEMA major-disaster declarations by county and state, and NOAA billion-dollar disasters
-by state (lazy-loaded by the Disasters advisor and the City View; see docs/DATA_CONTRACTS.md).
+"""Chinese natural hazard records and their shared county-level statistics."""
 
-Also the shared helper `county_declarations()`, used by the Disasters lens (lenses.py) and the
-counties.json `disasters` column, so all three count declarations the same way.
-"""
-
-from __future__ import annotations
-
-import json
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
-from ..core.store import load_interim, load_interim_payload, write_web
+from ..core.store import load_interim, write_web
+from ._cn_layers import validate_layer
 
-REQUIRES = ["_world", "fema_declarations", "noaa_billions"]
+REQUIRES = ["_world", "cn_boundaries", "cn_hazards"]
 PRODUCES = ["disasters.json"]
 
-FEMA_TYPES = [
-    {"id": "hurricane", "name": "Hurricanes & tropical storms",
-     "incident_types": ["Hurricane", "Tropical Storm", "Tropical Depression", "Typhoon"]},
-    {"id": "flood", "name": "Floods & landslides", "incident_types": ["Flood", "Dam/Levee Break", "Mud/Landslide"]},
-    {"id": "fire", "name": "Wildfires", "incident_types": ["Fire"]},
-    {"id": "severe_storm", "name": "Severe storms & tornadoes",
-     "incident_types": ["Severe Storm", "Severe Storm(s)", "Tornado", "Straight-Line Winds"]},
-    {"id": "winter", "name": "Winter storms, ice & freezes",
-     "incident_types": ["Winter Storm", "Snowstorm", "Severe Ice Storm", "Freezing"]},
-    {"id": "other", "name": "Other (earthquakes, coastal storms, tsunamis, …)", "incident_types": []},
-]
+FEMA_TYPES = [{"id": k, "name": v, "incident_types": [v]} for k, v in (
+    ("hurricane", "台风与热带气旋"), ("flood", "洪涝与滑坡泥石流"), ("fire", "森林山火"),
+    ("severe_storm", "强对流与龙卷风"), ("winter", "低温雨雪冰冻"), ("other", "强震"))]
 TYPE_IDS = [t["id"] for t in FEMA_TYPES]
-_TYPE_OF = {it: t["id"] for t in FEMA_TYPES for it in t["incident_types"]}
-NOAA_TYPES = [
-    {"id": "drought", "name": "Drought"}, {"id": "flooding", "name": "Flooding"}, {"id": "freeze", "name": "Freeze"},
-    {"id": "severe_storm", "name": "Severe storm"}, {"id": "tropical_cyclone", "name": "Tropical cyclone"},
-    {"id": "wildfire", "name": "Wildfire"}, {"id": "winter_storm", "name": "Winter storm"},
-]
+TYPE_NAMES = {t["id"]: t["name"] for t in FEMA_TYPES}
+WINDOW = ["2000-01-01", "2025-12-31"]
 RECENT_DAYS = 365
-FEMA_RULE = ("Distinct major-disaster (DR) declarations naming the county since {start}, one per disaster number "
-             "(FEMA lists New England towns separately under one county code); Biological (COVID-19) and emergency "
-             "(EM) or fire-management (FM) declarations excluded; statewide or tribal designations count for the "
-             "state only. Connecticut's planning regions count a disaster declared for any old county they overlap "
-             "(Census Bureau town crosswalk). A declaration is an administrative act, not a measure of damage.")
+COUNTY_RULE = "2000–2025 年强震（M≥5.0）、热带气旋（TS+）和公开重大洪涝、山火、强对流、冰冻事件；同县同事件计一次。"
+EXPECTED_TYPES = {"hurricane": 218, "flood": 18, "fire": 4, "severe_storm": 2, "winter": 2, "other": 905}
 
 
-def incident_type(raw: str) -> str:
-    return _TYPE_OF.get(raw, "other")
+def county_event_counts(events, affected, geoids):
+    """Count each (event, county) once and return its canonical county list."""
+    per = {g: {"total": 0, **dict.fromkeys(TYPE_IDS, 0), "last_date": None} for g in geoids}
+    by_event = {eid: set() for eid in events}
+    for effect in affected:
+        eid, geoid = effect["event_id"], effect["geoid"]
+        if eid not in by_event or geoid not in per:
+            raise ValueError(f"Unknown hazard event or county: {eid}, {geoid}")
+        by_event[eid].add(geoid)
+    for eid, counties in by_event.items():
+        event = events[eid]
+        for g in counties:
+            row = per[g]
+            row["total"] += 1
+            row[event["type"]] += 1
+            if row["last_date"] is None or row["last_date"] < event["date"]:
+                row["last_date"] = event["date"]
+    return per, {eid: sorted(counties) for eid, counties in by_event.items()}
 
 
-def _map_counties(geoids, ct: dict, on_map: set) -> set:
-    out = set()
-    for g in geoids:
-        for m in ct.get(g, [g]):
-            if m in on_map:
-                out.add(m)
-    return out
+def hazard_statistics(data, geoids):
+    per, by_event = county_event_counts(data["events"], data["affected"], geoids)
+    published = {r["geoid"]: r["event_count"] for r in data["published"]}
+    if (len(published) != len(data["published"]) or published != {g: row["total"] for g, row in per.items()}
+            or any((r["from_year"], r["to_year"]) != (2000, 2025) for r in data["published"])):
+        raise ValueError("Hazard event details do not reconcile with county_counts.csv")
+    return per, by_event
 
 
-def county_declarations(fema: dict, counties: list[str]) -> dict[str, dict]:
-    """geoid → {"total", <type id>: n, "last_date"} for every county on the map (0 = none declared, a real zero)."""
-    on_map = set(counties)
-    ct = fema.get("ct_crosswalk", {})
-    out = {g: {"total": 0, **{t: 0 for t in TYPE_IDS}, "last_date": None} for g in counties}
-    for d in fema["disasters"].values():
-        t = incident_type(d["type"])
-        for g in _map_counties(d["counties"], ct, on_map):
-            rec = out[g]
-            rec["total"] += 1
-            rec[t] += 1
-            if rec["last_date"] is None or d["date"] > rec["last_date"]:
-                rec["last_date"] = d["date"]
-    return out
-
-
-def build() -> None:
+def build():
     world = load_interim("_world")
-    fema_payload = load_interim_payload("fema_declarations")
-    fema = fema_payload["data"]
-    noaa_payload = load_interim_payload("noaa_billions")
-    noaa = noaa_payload["data"]
-    counties = world["counties"]
-    on_map = set(counties)
-    ct = fema["ct_crosswalk"]
-
-    per = county_declarations(fema, counties)
+    data = load_interim("cn_hazards")
+    per, by_event = hazard_statistics(data, world["counties"])
+    abbr_of = {s["fips"]: s["abbr"] for s in load_interim("cn_boundaries")["states"]}
+    states = {abbr_of[f]: {"total": 0, "statewide": None, "by_type": dict.fromkeys(TYPE_IDS, 0)} for f in world["states"]}
+    events = []
+    for eid, event in sorted(data["events"].items(), key=lambda pair: (pair[1]["date"], pair[0]), reverse=True):
+        counties = by_event[eid]
+        provinces = sorted({abbr_of[g[:2]] for g in counties})
+        for state in provinces:
+            states[state]["total"] += 1
+            states[state]["by_type"][event["type"]] += 1
+        events.append({**event, "states": provinces, "counties": counties})
+    cutoff = (date.fromisoformat(WINDOW[1]) - timedelta(days=RECENT_DAYS - 1)).isoformat()
+    recent = [{"disaster": e["event_id"], "type": e["type"], "incident_type": TYPE_NAMES[e["type"]],
+               "title": e["title"], "date": e["date"], "state": "、".join(e["states"]) or None,
+               "counties": e["counties"], "statewide": None, "areas": len(e["counties"])}
+              for e in events if e["date"] >= cutoff]
     cols = ["geoid", "total", *TYPE_IDS, "last_date"]
-    rows = [[g, *(per[g][c] for c in cols[1:])] for g in counties]
-
-    states: dict[str, dict] = {}
-    for d in fema["disasters"].values():
-        s = states.setdefault(d["state"], {"total": 0, "statewide": 0, "by_type": {t: 0 for t in TYPE_IDS}})
-        s["total"] += 1
-        s["by_type"][incident_type(d["type"])] += 1
-        s["statewide"] += 1 if d["statewide"] else 0
-
-    as_of = fema["as_of"]
-    cutoff = (date.fromisoformat(as_of) - timedelta(days=RECENT_DAYS)).isoformat()
-    recent = []
-    for num, d in fema["disasters"].items():
-        if d["date"] < cutoff:
-            continue
-        mapped = sorted(_map_counties(d["counties"], ct, on_map))
-        recent.append({"disaster": int(num), "type": incident_type(d["type"]), "incident_type": d["type"],
-                       "title": d["title"].title(), "date": d["date"], "state": d["state"], "counties": mapped,
-                       "statewide": d["statewide"], "areas": len(d["counties"])})
-    recent.sort(key=lambda r: (r["date"], r["disaster"]), reverse=True)
-
-    by_year: dict[int, list] = {}
-    for e in noaa["events"]:
-        y = by_year.setdefault(int(e["begin"][:4]), [0, 0])
-        y[0] += 1
-        y[1] += e["cost_usd"]
-    y0, y1 = noaa["years"]
-    events = noaa["events"]
-    noaa_out = {
-        "years": [y0, y1], "final": noaa["final"], "unit": "USD, CPI-adjusted",
-        "rule": "Weather and climate disasters costing at least $1 billion each (CPI-adjusted). State figures "
-        "are each state's share of the events that touched it; events span states, so never sum states.",
-        "types": NOAA_TYPES,
-        "states": {st: {"count": v.get("count"), "cost_usd": v.get("cost_usd")} for st, v in sorted(noaa["states"].items())},
-        "national": {
-            "events": len(events), "cost_usd": sum(e["cost_usd"] for e in events),
-            "deaths": sum(e["deaths"] for e in events if e["deaths"] is not None),
-            "by_year": [{"year": y, "events": by_year.get(y, [0, 0])[0], "cost_usd": by_year.get(y, [0, 0])[1]}
-                        for y in range(y0, y1 + 1)],
-            "costliest": sorted(events, key=lambda e: -e["cost_usd"])[:10],
-        },
-    }
-
     write_web("disasters.json", {
-        "version": 1,
-        "vintage": {"fema": fema_payload["vintage"], "noaa": noaa_payload["vintage"]},
-        "sources": ["fema_declarations", "noaa_billions"],
-        "fema": {
-            "window": [fema["window_start"], as_of], "as_of": as_of,
-            "rule": FEMA_RULE.format(start=fema["window_start"]),
-            "types": FEMA_TYPES,
-            "counties": {"columns": cols, "rows": rows},
-            "states": dict(sorted(states.items())),
-            "recent_days": RECENT_DAYS,
-            "recent": recent,
-        },
-        "noaa": noaa_out,
+        "version": 1, "sources": ["cn_hazards"], "vintage": {"fema": "2000–2025 中国公开灾害记录", "noaa": None},
+        "fema": {"window": WINDOW, "as_of": WINDOW[1], "rule": COUNTY_RULE, "types": FEMA_TYPES,
+                 "counties": {"columns": cols, "rows": [[g, *(per[g][c] for c in cols[1:])] for g in per]},
+                 "states": states, "national": {"total": len(events), "by_type": dict(Counter(e["type"] for e in events))},
+                 "recent_days": RECENT_DAYS, "recent": recent, "events": events},
+        "noaa": {"years": [], "final": None, "unit": None, "types": [], "states": {}, "national": None,
+                 "rule": "本地公开资料缺少可比的逐事件分省损失金额。"},
     })
-    hit = sum(1 for r in rows if r[1])
-    top = max(rows, key=lambda r: r[1])
-    print(f"    {len(fema['disasters'])} DR disasters; {hit} of {len(rows)} counties declared at least once "
-          f"(most: {top[0]} with {top[1]}); {len(recent)} in the last {RECENT_DAYS} days")
 
 
-# ---------------------------------------------------------------- check
+def _validate(doc, world):
+    fema = doc["fema"]
+    events = fema["events"]
+    events_by_id = {e["event_id"]: e for e in events}
+    issues = []
+    if len(events_by_id) != len(events) or Counter(e["type"] for e in events) != EXPECTED_TYPES:
+        issues.append("unexpected event counts or duplicate event IDs")
+    if any(not WINDOW[0] <= e["date"] <= WINDOW[1] or len(set(e["counties"])) != len(e["counties"]) for e in events):
+        issues.append("event outside the window or repeated county")
+    cols, rows = (fema["counties"][k] for k in ("columns", "rows"))
+    geoids = [c["geoid"] for c in world["counties"]] if world else [r[0] for r in rows]
+    affected = ({"event_id": e["event_id"], "geoid": g} for e in events for g in e["counties"])
+    per, _ = county_event_counts(events_by_id, affected, geoids)
+    expected_cols = ["geoid", "total", *TYPE_IDS, "last_date"]
+    if cols != expected_cols or rows != [[g, *(per[g][c] for c in expected_cols[1:])] for g in geoids]:
+        issues.append("county totals or order disagree with deduplicated events")
+    if fema["national"] != {"total": len(events), "by_type": EXPECTED_TYPES}:
+        issues.append("national totals disagree with events")
+    by_state = defaultdict(Counter)
+    for e in events:
+        for state in set(e["states"]):
+            by_state[state][e["type"]] += 1
+    if set(by_state) - fema["states"].keys() or any(
+            row["total"] != by_state[state].total()
+            or row["by_type"] != {t: by_state[state][t] for t in TYPE_IDS} for state, row in fema["states"].items()):
+        issues.append("provincial totals disagree with events")
+    if doc["sources"] != ["cn_hazards"] or doc["noaa"]["states"] or doc["noaa"]["national"] is not None:
+        issues.append("invalid source or unpublished damage data")
+    return issues
 
 
-def check(web_dir) -> list[tuple[str, str]]:
-    web_dir = Path(web_dir)
-    path = web_dir / "disasters.json"
-    if not path.exists():
-        return [("NOTE", "disasters.json not built (optional; run: uv run python -m pipeline build disasters --deps)")]
-    out = []
-    fail = lambda m: out.append(("FAIL", f"disasters.json: {m}"))
-    doc = json.loads(path.read_text())
-    for k in ("version", "vintage", "sources", "fema", "noaa"):
-        if k not in doc:
-            fail(f"missing key {k!r}")
-    if any(lv == "FAIL" for lv, _ in out):
-        return out
-    fema, noaa = doc["fema"], doc["noaa"]
-    try:
-        world = json.loads((web_dir / "world.json").read_text())
-        geoids = [c.get("geoid") if isinstance(c, dict) else c for c in world.get("counties") or []] or None
-    except (OSError, ValueError):
-        geoids = None
-    cols = fema.get("counties", {}).get("columns")
-    rows = fema.get("counties", {}).get("rows")
-    type_ids = [t.get("id") for t in fema.get("types", [])]
-    if cols != ["geoid", "total", *type_ids, "last_date"]:
-        fail(f"fema.counties.columns {cols} do not match the types")
-    elif not isinstance(rows, list):
-        fail("fema.counties.rows missing")
-    else:
-        if isinstance(geoids, list) and [r[0] for r in rows] != geoids:
-            fail("fema.counties rows are not in world.json counties order")
-        bad = [r[0] for r in rows if len(r) != len(cols) or not all(isinstance(v, int) and v >= 0 for v in r[1:-1])
-               or sum(r[2:-1]) != r[1] or (r[-1] is not None and not isinstance(r[-1], str))]
-        if bad:
-            fail(f"{len(bad)} county rows malformed or with types not summing to total (e.g. {bad[:3]})")
-        else:
-            hit = sum(1 for r in rows if r[1])
-            out.append(("PASS", f"fema: {len(rows)} counties, {hit} with at least one declaration, window "
-                                f"{fema.get('window')}, {len(fema.get('recent', []))} recent declarations"))
-    for st, v in (fema.get("states") or {}).items():
-        if sum(v.get("by_type", {}).values()) != v.get("total"):
-            fail(f"fema.states.{st}: by_type does not sum to total")
-            break
-    recent = fema.get("recent", [])
-    if [r.get("date") for r in recent] != sorted((r.get("date") for r in recent), reverse=True):
-        fail("fema.recent is not newest first")
-    nat = noaa.get("national", {})
-    if not noaa.get("states") or not nat.get("by_year"):
-        fail("noaa.states or noaa.national.by_year missing")
-    elif sum(y["events"] for y in nat["by_year"]) != nat.get("events"):
-        fail("noaa.national.by_year events do not sum to national.events")
-    else:
-        out.append(("PASS", f"noaa: {len(noaa['states'])} states/territories, {nat['events']} events "
-                            f"{noaa.get('years')}, ${nat['cost_usd'] / 1e12:.2f}T CPI-adjusted"
-                            + (" (final release)" if noaa.get("final") else "")))
-    size = path.stat().st_size
-    out.append(("PASS" if size < 600_000 else "NOTE", f"disasters.json is {size / 1e3:.0f} kB (lazy-loaded)"))
-    return out
+def check(web_dir):
+    return validate_layer(Path(web_dir), "disasters", _validate)

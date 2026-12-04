@@ -70,11 +70,11 @@ class ResourceSummaryTest(unittest.TestCase):
                  {"type": "wind", "value": 600, "state": "IA"}, {"type": "oil", "value": 9000, "state": "TX"},
                  {"type": "oil", "value": 9000, "state": "TX"}]
         s = resources.summarize(items, types)
-        self.assertEqual(s["national"]["wind"], {"count": 3, "value": 1800, "unit": "MW"})
+        self.assertEqual(s["national"]["wind"], {"count": 3, "value": 1800.4, "unit": "MW"})
         self.assertEqual(s["national"]["oil"], {"count": 2, "value": None, "unit": "km² play area"})
-        self.assertEqual(s["national"]["gold"], {"count": 0, "value": 0, "unit": "employees"})
+        self.assertEqual(s["national"]["gold"], {"count": 0, "value": None, "unit": "employees"})
         self.assertEqual(list(s["states"]), ["IA", "TX"])
-        self.assertEqual(s["states"]["TX"]["wind"]["value"], 1200)
+        self.assertEqual(s["states"]["TX"]["wind"]["value"], 1200.4)
         self.assertNotIn("gold", s["states"]["TX"])
         self.assertTrue(s["note"])
 

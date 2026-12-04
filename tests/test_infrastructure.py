@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from pipeline.build import infrastructure as infra
+from pipeline.core.paths import WEB_DATA
 from pipeline.core.hexgrid import HexGrid
 
 GRID = HexGrid(10.0, 12, 10)
@@ -63,100 +64,46 @@ class RoadsTest(unittest.TestCase):
         owner[foreign] = -2
         y = centre(GRID.index(0, 5))[1]
         y2 = centre(GRID.index(0, 7))[1]
-        ne = {"roads": [
-            {"level": "Interstate", "type": "Major Highway", "name": "80", "expressway": 1, "scalerank": 3,
-             "lines": [[(1.0, y), (190.0, y)]]},
-            {"level": "Federal", "type": "Major Highway", "name": "30", "expressway": 0, "scalerank": 5,
-             "lines": [[(1.0, y), (60.0, y)], [(1.0, y2), (100.0, y2)]]},
-            {"level": "State", "type": "Secondary Highway", "name": "9", "expressway": 0, "scalerank": 8,
-             "lines": [[(1.0, centre(GRID.index(0, 1))[1]), (150.0, centre(GRID.index(0, 1))[1])]]},
-        ]}
-        roads = infra.build_roads(GRID, IdentityProj(), owner, ne)
+        features = [
+            {"class": 0, "name": "G1", "lines": [[(1.0, y), (190.0, y)]]},
+            {"class": 1, "name": "G318", "lines": [[(1.0, y), (60.0, y)], [(1.0, y2), (100.0, y2)]]},
+        ]
+        roads = infra.network_links(GRID, IdentityProj(), owner, features, names=True)
         pairs = [(a, b) for a, b, *_ in roads]
         self.assertEqual(len(pairs), len(set(pairs)))
         for a, b, cls, name in roads:
             self.assertLess(a, b)
             self.assertIn(b, GRID.neighbours(a))
             self.assertNotIn(foreign, (a, b))
-            self.assertEqual(name, {0: "I-80", 1: "US 30"}[cls])
-        row5 = [r for r in roads if GRID.col_row(r[0])[1] == 5 and GRID.col_row(r[1])[1] == 5]
-        self.assertTrue(row5 and all(r[2] == 0 for r in row5), "Interstate wins over the US route on shared links")
+            self.assertEqual(name, {0: "G1", 1: "G318"}[cls])
+        row5 = [r for r in roads if GRID.col_row(r[0])[1] == GRID.col_row(r[1])[1] == 5]
+        self.assertTrue(row5 and all(r[2] == 0 for r in row5))
         self.assertTrue(any(r[2] == 1 for r in roads))
-        self.assertFalse(any(GRID.col_row(r[0])[1] == 1 for r in roads), "low-rank secondary roads are left out")
-
-    def test_route_name_order(self):
-        self.assertEqual(min(["I-295", "I-95", "I-5"], key=infra._route_key), "I-5")
-        self.assertEqual(infra._route_name("Interstate", "I-5"), "I-5")
-        self.assertIsNone(infra._route_name("State", None))
-
-
-def write_world(web, owner=None):
-    owner = owner if owner is not None else [0] * GRID.size
-    (web / "world.json").write_text(json.dumps({
-        "grid": GRID.to_dict(), "owner": owner, "counties": [{"geoid": "01001", "name": "A"}]}))
-    (web / "cities.json").write_text(json.dumps([{"id": "10100"}]))
-
-
-def good_doc():
-    a = GRID.index(3, 3)
-    b = GRID.neighbours(a)[0]
-    x, y = centre(a)
-    return {
-        "version": 1, "vintage": {"roads": "v"}, "sources": ["natural_earth_roads"],
-        "road_classes": infra.ROAD_CLASSES, "rail_tiers": infra.RAIL_TIERS,
-        "roads": [[min(a, b), max(a, b), 0, "I-1"]], "rail": [[min(a, b), max(a, b), 1]],
-        "ports": [{"id": "1", "name": "P", "tons": 5, "domestic": None, "foreign": 0, "imports": None, "exports": None,
-                   "rank": 1, "x": x, "y": y, "cell": a, "county": "01001", "cbsa": "10100"}],
-        "airports": [{"id": "AAA", "hub": "L", "enplanements": 10, "enplanements_prev": None, "cargo_lbs": None,
-                      "x": x + 3, "y": y, "cell": a, "county": None, "cbsa": None}],
-    }
+        rail = infra.network_links(GRID, IdentityProj(), owner, features)
+        self.assertEqual(rail, [r[:3] for r in roads])
 
 
 class CheckTest(unittest.TestCase):
-    def run_check(self, doc, owner=None):
-        with tempfile.TemporaryDirectory() as tmp:
-            web = Path(tmp)
-            write_world(web, owner)
-            if doc is not None:
-                (web / "infrastructure.json").write_text(json.dumps(doc))
-            return infra.check(web)
-
-    def levels(self, lines):
-        return {lv for lv, _ in lines}
-
     def test_missing_file_is_a_note(self):
-        lines = self.run_check(None)
-        self.assertEqual(self.levels(lines), {"NOTE"})
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual({lv for lv, _ in infra.check(tmp)}, {"NOTE"})
 
     def test_good_file_passes(self):
-        lines = self.run_check(good_doc())
-        self.assertNotIn("FAIL", self.levels(lines), lines)
-        self.assertIn("PASS", self.levels(lines))
+        self.assertEqual({lv for lv, _ in infra.check(WEB_DATA)}, {"PASS"})
 
     def test_violations_fail(self):
-        def non_neighbour(d):
-            d["roads"][0][1] = d["roads"][0][0] + 5
-
-        def dup(d):
-            d["rail"].append(list(d["rail"][0]))
-
-        def water_site(d):
-            d["ports"][0]["cell"] = 0
-
-        def bad_cbsa(d):
-            d["airports"][0]["cbsa"] = "99999"
-
-        def missing_key(d):
-            del d["airports"]
-
-        owner = [0] * GRID.size
-        owner[0] = -1
-        for change in (non_neighbour, dup, water_site, bad_cbsa, missing_key):
-            doc = good_doc()
-            change(doc)
-            with self.subTest(change.__name__):
-                self.assertIn("FAIL", self.levels(self.run_check(doc, owner)))
-
-
-if __name__ == "__main__":
-    unittest.main()
+        changes = (
+            lambda d: d["rail"].append(d["rail"][0]),
+            lambda d: d["roads"][0].__setitem__(1, d["roads"][0][0] + 5),
+            lambda d: d["ports"][0].__setitem__("cell", -1),
+            lambda d: d["airports"][0].__setitem__("hub", "X"),
+            lambda d: d.pop("airports"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            web = Path(tmp)
+            (web / "world.json").write_bytes((WEB_DATA / "world.json").read_bytes())
+            for change in changes:
+                doc = json.loads((WEB_DATA / "infrastructure.json").read_text(encoding="utf8"))
+                change(doc)
+                (web / "infrastructure.json").write_text(json.dumps(doc), encoding="utf8")
+                self.assertIn("FAIL", {lv for lv, _ in infra.check(web)})

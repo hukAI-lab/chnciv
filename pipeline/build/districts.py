@@ -4,14 +4,17 @@ from pathlib import Path
 
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
+from ._cn_layers import read_json
 from .yields import GB, section_sum
 
-REQUIRES = ["cn_economy", "cn_culture", "cities.json", "counties.json"]
+REQUIRES = ["cn_economy", "cn_culture", "cities.json", "counties.json", "military.json"]
 PRODUCES = ["districts.json"]
 MIN_LQ, MIN_JOBS, MIN_SHARE = 1.25, 1000, 0.01
 MAX_PER_CITY = 5
 RULE_TEXT = ("就业区位商为当地行业占比除以全国相同已披露门类的占比。区位商至少 1.25，且就业至少千人或占比至少 1%。"
-             "先列有公开依据的区块，再按超出全国基准的就业人数排序，最多五项；城市徽章中首都优先，其余城市优先取主导行业专业区（极高区位商优先），无达标行业专业区时回退至地标或行政中心依据。港澳台就业用 2024 年，与内地七普基准年份不同。")
+             "先列有公开依据的区块，再按超出全国基准的就业人数排序，通常最多五项。"
+             "新增历史遗迹依据时，若五项均为已收录依据或支撑城市徽章，则额外显示雄关古迹。"
+             "城市徽章中首都优先，其余城市优先取主导行业专业区（极高区位商优先），无达标行业专业区时回退至地标或行政中心依据。港澳台就业用 2024 年，与内地七普基准年份不同。")
 CATALOG = [
     {"id": key, "name": name, "icon": "d-" + key.replace("_", "-"), "color": color,
      "naics": list(codes), "own": [], "sub": {}, "badge": {"id": badge, "label": label, "labels": {}},
@@ -92,19 +95,42 @@ def build():
     facts = load_interim("cn_culture")["evidence"]
     national = employment["000000"]
     city_rows, county_rows = {}, {}
-    county_doc = json.loads((WEB_DATA / "counties.json").read_text(encoding="utf8"))
+    county_doc = read_json(WEB_DATA, "counties.json")
+    history = read_json(WEB_DATA, "military.json")
+    site_names = {r["id"]: r["name"] for r in history["installations"]}
     for row in county_doc["rows"]:
         geoid = row[county_doc["columns"].index("geoid")]
         if geoid in employment:
             dl, _, total = evaluate(employment[geoid], national, {})
             county_rows[geoid] = {"emp": total, "districts": [[d["id"], d["lq"], d["emp"]] for d in dl]}
-    for city in json.loads((WEB_DATA / "cities.json").read_text(encoding="utf8")):
+    for city in read_json(WEB_DATA, "cities.json"):
         cid = city["id"]
-        dl, top, total = evaluate(employment.get(cid, {}), national, facts.get(cid, {}))
+        workers = employment.get(cid, {})
+        evidence = facts.get(cid, {})
+        dl, top, total = evaluate(workers, national, evidence)
+        badge = badge_for(dl, city)
+        historic = history["cities"].get(cid)
+        if historic:
+            district = next((d for d in dl if d["id"] == "encampment"), None)
+            if district is None:
+                names = "、".join(site_names[sid] for sid in historic["installations"])
+                fact = {"city_id": cid, "district_id": "encampment", "evidence": f"公开历史遗迹名录收录：{names}。",
+                        "source": "cn_history", "value": None, "unit": "public_historic_site", "year": 2024}
+                district = evaluate(workers, national, {"encampment": fact})[0][0]
+                if len(dl) == MAX_PER_CITY:
+                    # Keep existing documented evidence and the award behind the city badge.
+                    drop = next((i for i in reversed(range(len(dl)))
+                                 if dl[i]["via"] == "broad" and dl[i]["id"] != badge["district"]), None)
+                    if drop is not None:
+                        del dl[drop]
+                dl.insert(sum(d["via"] == "evidence" for d in dl), district)
+            district["tier"] = historic["tier"]
+            if badge is None:
+                badge = badge_for(dl, city)
         city_rows[cid] = {"emp": total, "counties": [sum(g in county_rows for g in city["counties"]), len(city["counties"])],
-                          "avg_pay": None, "top": top, "districts": dl, "badge": badge_for(dl, city)}
+                          "avg_pay": None, "top": top, "districts": dl, "badge": badge}
     write_web("districts.json", {"version": 1, "year": 2024, "vintage": "七普就业与 2022–2024 区块依据",
-                                 "sources": ["cn_economy", "cn_culture"], "catalog": CATALOG,
+                                 "sources": ["cn_economy", "cn_culture", "cn_history"], "catalog": CATALOG,
                                  "rule": {"text": RULE_TEXT, "min_lq": MIN_LQ, "min_jobs": MIN_JOBS,
                                           "min_share": MIN_SHARE, "max_per_city": MAX_PER_CITY,
                                           "county_note": "县级按已披露行业就业数计算；市级地标证据仅用于城市。"},
@@ -178,8 +204,14 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         if not isinstance(row.get("emp"), (int, float)) or row["emp"] <= 0:
             bad(f"city {cid}: emp must be a positive number")
         dl = row.get("districts")
-        if not isinstance(dl, list) or len(dl) > MAX_PER_CITY:
-            bad(f"city {cid}: districts must be a list of at most {MAX_PER_CITY}")
+        b = row.get("badge")
+        limit = MAX_PER_CITY
+        if isinstance(dl, list) and any(d["id"] == "encampment" and (d.get("evidence") or {}).get("source") == "cn_history"
+                                        for d in dl) and all(d["via"] == "evidence" or d["id"] == (b or {}).get("district")
+                                                             for d in dl):
+            limit += 1
+        if not isinstance(dl, list) or len(dl) > limit:
+            bad(f"city {cid}: districts must be a list of at most {limit}")
             continue
         for d in dl:
             if d.get("id") not in counts:
@@ -199,7 +231,6 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         for t in row.get("top") or []:
             if t.get("naics") not in industries:
                 bad(f"city {cid}: top industry {t.get('naics')!r} not in industries")
-        b = row.get("badge")
         if b is not None:
             n_badge += 1
             if b.get("basis") == "ipeds":

@@ -1,0 +1,86 @@
+"""Shared grid placement and output checks for the Chinese thematic layers."""
+
+import json
+import math
+
+from ..core.geo import MapProjection, Shape
+from ..core.hexgrid import HexGrid
+
+BYTE_LIMIT = 300_000
+
+
+def read_json(directory, name):
+    return json.loads((directory / name).read_text(encoding="utf-8"))
+
+
+class Locator:
+    def __init__(self, world, states, cities):
+        self.grid = HexGrid(**world["grid"])
+        self.proj = MapProjection(**world["projection"])
+        self.owner, self.county, self.geoids = world["owner"], world["county"], world["counties"]
+        abbr_of = {s["fips"]: s["abbr"] for s in states}
+        self.abbrs = [abbr_of[fips] for fips in world["states"]]
+        self.cbsa_of = {g: c["id"] for c in cities for g in c["counties"]}
+        self.land = {i: self.grid.center(*self.grid.col_row(i)) for i, o in enumerate(self.owner) if o >= 0}
+
+    def place(self, lon, lat, rings=2):
+        if lon is None or lat is None:
+            return None
+        x, y = self.proj(lon, lat)
+        cell = self.grid.cell_at(x, y)
+        if cell < 0:
+            return None
+        # Search the whole neighbourhood by projected distance, keeping the true point.
+        if cell not in self.land:
+            candidates = self.land.keys()
+            if rings is not None:
+                reached, frontier = {cell}, {cell}
+                for _ in range(rings):
+                    frontier = {n for c in frontier for n in self.grid.neighbours(c)} - reached
+                    reached.update(frontier)
+                candidates = reached & candidates
+            cell = min(candidates, key=lambda i: (math.dist(self.land[i], (x, y)), i), default=-1)
+            if cell < 0:
+                return None
+        geoid = self.geoids[self.county[cell]]
+        return {"x": round(x, 1), "y": round(y, 1), "cell": cell, "county": geoid,
+                "cbsa": self.cbsa_of.get(geoid), "state": self.abbrs[self.owner[cell]]}
+
+    def required_site(self, row, rings=2):
+        at = self.place(row["lon"], row["lat"], rings)
+        if at is None:
+            raise ValueError(f"No eligible domestic land cell for {row['id']}")
+        return at
+
+    def area_cells(self, rings):
+        shape = Shape([[self.proj(lon, lat) for lon, lat in ring] for ring in rings])
+        cells = [i for i, (x, y) in self.land.items() if shape.contains(x, y)]
+        if cells:
+            return cells
+        # Preserve sub-grid polygons in the cells containing their boundary vertices.
+        return sorted({self.grid.cell_at(x, y) for ring in shape.rings for x, y in ring} & self.land.keys())
+
+
+def validate_layer(web_dir, name, validate):
+    """Run a layer's data checks and enforce the eager payload budget where applicable."""
+    path = web_dir / f"{name}.json"
+    if not path.exists():
+        return [("NOTE", f"{path.name} missing")]
+    try:
+        doc = read_json(web_dir, path.name)
+        world_path = web_dir / "world.json"
+        world = read_json(web_dir, world_path.name) if world_path.exists() else None
+        issues = validate(doc, world)
+    except (IndexError, KeyError, TypeError, ValueError) as exc:
+        issues = [f"invalid layer ({exc})"]
+    size = path.stat().st_size
+    if name != "disasters" and size > BYTE_LIMIT:
+        issues.append(f"{size:,} bytes exceeds {BYTE_LIMIT:,} bytes")
+    if issues:
+        return [("FAIL", f"{path.name}: {message}") for message in issues]
+    return [("PASS", f"{path.name}: valid, {size:,} bytes")]
+
+
+def is_land(world, cell):
+    return type(cell) is int and cell >= 0 and (
+        world is None or (cell < len(world["owner"]) and world["owner"][cell] >= 0))

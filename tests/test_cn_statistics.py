@@ -119,16 +119,15 @@ class ChineseStatisticsTest(unittest.TestCase):
         self.assertEqual(districts["cities"]["110000"]["badge"]["label"], "首都")
         awarded = [d for row in districts["cities"].values() for d in row["districts"]]
         self.assertEqual({d["id"] for d in awarded}, {d["id"] for d in districts["catalog"]})
-        self.assertEqual(sum(d["via"] == "evidence" for d in awarded), 159)
+        self.assertEqual(sum(d["via"] == "evidence" and d["evidence"]["source"] != "cn_history" for d in awarded), 159)
         for d in awarded:
             if d["id"] == "encampment":
-                self.assertEqual(d["evidence"]["unit"], "national_heritage_fortress")
+                self.assertIn(d["evidence"]["unit"], {"national_heritage_fortress", "public_historic_site"})
                 self.assertIsNone(d["emp"])
 
-    def test_catalog_files_are_the_ten_manifest_inputs(self):
+    def test_catalog_retains_the_nine_nonhazard_phase2_inputs(self):
         paths = {f["file"].removeprefix("data/raw_cn/") for s in read("sources") for f in s["files"]
-                 if f["file"].endswith(".csv") and s["id"] != "cn_dem"}
+                 if s["id"] in {"cn_census", "cn_economy", "cn_culture"}}
         self.assertEqual(paths, {"census7/counties.csv", "census7/citizen_groups.csv", "econ/areas.csv",
                                  "econ/city_members.csv", "econ/employment.csv", "econ/population_series.csv",
-                                 "culture/county_culture.csv", "culture/living.csv", "culture/district_evidence.csv",
-                                 "hazards/county_counts.csv"})
+                                 "culture/county_culture.csv", "culture/living.csv", "culture/district_evidence.csv"})

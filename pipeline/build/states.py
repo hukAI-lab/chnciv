@@ -6,11 +6,14 @@ import math
 from collections import deque
 
 from ..core.hexgrid import HexGrid
+from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 from ..core.geo import MapProjection
+from ._cn_layers import read_json
+from .resources import SUMMARY_NOTE
 from .yields import CN_YIELDS, area_profile
 
-REQUIRES = ["_world", "cn_boundaries", "cn_economy", "cn_culture"]
+REQUIRES = ["_world", "cn_boundaries", "cn_economy", "cn_culture", "resources.json"]
 PRODUCES = ["states.json"]
 
 MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, map km
@@ -111,12 +114,22 @@ def land_shares(world: dict, s: int) -> dict | None:
     return {k: round(sum(pct[k][i] for i in cells) / len(cells) / 100, 3) for k in PCT_KEYS}
 
 
+def energy_summary(by_type):
+    installed = {kind: row for kind, row in by_type.items() if row["unit"] == "MW" and row["value"] is not None}
+    if not installed:
+        return None
+    capacity = {kind: row["value"] for kind, row in installed.items()}
+    return {"unit": "MW", "total": round(sum(capacity.values()), 6), "by_type": capacity,
+            "sites": {kind: row["count"] for kind, row in installed.items()}, "note": SUMMARY_NOTE}
+
+
 def build() -> None:
     world = load_interim("_world")
     meta = {s["fips"]: s for s in load_interim("cn_boundaries")["states"]}
     proj = MapProjection(**world["projection"])
     grid = HexGrid(**world["grid"])
     econ, living = load_interim('cn_economy'), load_interim('cn_culture')['living']
+    energy = read_json(WEB_DATA, "resources.json")["summary"]["states"]
     rows = []
     for i, fips in enumerate(world["states"]):
         s = meta[fips]
@@ -125,7 +138,8 @@ def build() -> None:
             x, y = proj(*s["center"])
             label = {"x": x, "y": y, "angle": 0, "size": MIN_LABEL_KM}
         rows.append({"fips": fips, "name": s["name"], "abbr": s["abbr"], "label": label,
-                     "land": land_shares(world, i), "energy": None, **area_profile(econ, living, "province", fips + "0000"),
+                     "land": land_shares(world, i), "energy": energy_summary(energy.get(s["abbr"], {})),
+                     **area_profile(econ, living, "province", fips + "0000"),
                      "ranks": {y["key"]: None for y in CN_YIELDS}})
     for y in CN_YIELDS:
         k = y["key"]

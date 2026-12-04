@@ -3,8 +3,8 @@
 > 每次完成一个 Phase 并通过 `pipeline check` + 视觉验收后，立刻在此打勾并执行 `git commit`，然后开启全新的 Codex 会话推进下一阶段。
 
 ## 当前状态
-- **活跃阶段**：`Phase 3（本地真实专题数据已全部就绪 → 待 Codex Session 3 编码实现与验收）`
-- **基线 Commit**：Phase 1（`6b00e06`）+ 三级行政区悬浮提示（`77c2b29`）+ Phase 2（`e9148eb`）已全量验收提交；全部 16 份 Phase 3 权威专题图层数据已落盘 `data/raw_cn/{energy,transport,history,hazards}/` 并登记于 `data/raw_cn/MANIFEST_PHASE3.md`。
+- **活跃阶段**：`Phase 4（Phase 1–3 全部 15 份数据已全量验收并提交 → 准备启动 Codex Session 4 全站中文精修、9 顾问本土化与发布打包）`
+- **基线 Commit**：Phase 1（`6b00e06`）+ 三级提示（`77c2b29`）+ Phase 2（`e9148eb`）+ Phase 3（六专题图层全量验收）已提交；全部 15 份 `web/data/*.json` 均已就位且首帧零 404。
 
 ---
 
@@ -49,14 +49,16 @@
 - [x] `git commit -m "feat(phase2): china cities, yields, 19 county lenses, citizens and districts"`
 
 ### Phase 3：能源矿产、高铁基建、55 奇观、贸易廊道、灾害与历代雄关
-- [ ] 生成 `resources.json`（21 类能源与矿产大基地）
-- [ ] 生成 `infrastructure.json`（八纵八横高铁 + 高速公路 + 主要港口 + 民航机场，≤300 kB）
-- [ ] 生成 `wonders.json`（55 座中国奇观，≤300 kB）
-- [ ] 生成 `trade.json`（40 条国内货运贸易廊道，≤300 kB）
-- [ ] 生成 `military.json`（历代雄关、古战场、海防炮台、边疆古城与防线，≤300 kB）
-- [ ] 生成 `disasters.json`（台风/地震/洪涝/干旱等自然灾害）
-- [ ] 验证：`uv run python -m pipeline check` + `unittest` + 浏览器逐个开启地图图层验收
-- [ ] `git commit -m "feat(phase3): resources, HSR infrastructure, wonders, trade, hazards and historic passes"`
+- [x] 生成 `resources.json`（21 类能源矿产、809 个图示点）
+- [x] 生成 `infrastructure.json`（八纵八横高铁、高速公路、40 港及 108 个民航机场，≤300,000 字节）
+- [x] 生成 `wonders.json`（55 座奇观，含全部 20 所高校和 20 处保护区格网，≤300,000 字节）
+- [x] 生成 `trade.json`（34 个省级物流区、40 条国内货运廊道，≤300,000 字节）
+- [x] 生成 `military.json`（176 处公开历史古迹、12 条历史防线，≤300,000 字节）
+- [x] 生成 `disasters.json`（6 类、1,149 起公开灾害事件）
+- [x] 联动重建 `states.json`、`counties.json`、`lenses.json`、`districts.json`、`sources.json`
+- [x] 验证：`pipeline check` 43 PASS / 0 WARN / 0 FAIL，`unittest` 170 项全绿，浏览器逐项操作地图图层
+- [x] 人工验收
+- [x] `git commit -m "feat(phase3): resources, HSR infrastructure, wonders, trade, hazards and historic passes"`
 
 ### Phase 4：全站中文精修、9 位顾问本土化、年鉴与发布打包
 - [ ] 全站 UI、标题、搜索（中文+拼音简称）、Tooltip、快捷键帮助、年鉴（Almanac）中文化
@@ -88,3 +90,14 @@
 - 336 城有市民构成，港澳台留空。七普缺分市通勤方式，所有城市该行均为空。就业与年龄行按最大余数法分配 20/10 个小人。来源地中的港澳台及外籍未单列，计数和占比保留空值。10 类专业区均有授予，207 城获得徽章，159 条逐市公开依据可回查；仅有历史、港口等事实依据时，相关就业人数与区位商留空。
 - `uv run python -m pipeline check` 得到 35 PASS、0 WARN、0 FAIL；`uv run python -m unittest discover -s tests` 运行 181 项，全部通过。浏览器抽检北京、上海、深圳、成都、西安、拉萨城市视图，北京显示首都星标。逐一操作 18 个数值滤镜与 1 个分类滤镜，均有刷选反馈，抽检时控制台无 JS 错误。界面原有英文文案、美元显示及累计增长措辞归入 Phase 4。
 - **Architect 视觉验收与精修（已通过）**：① 拆分 `lenses.py` 中重复的 `description`/`note` 字段，并精简 3 个滤镜标题（`可支配收入`、`医疗床位数`、`方言文化圈`），消除图例重复与卡片省略号截断；② 修复 `web/js/app/search.js` 仅保留 ASCII 导致无法搜中文地名的正则问题（改为 Unicode `\p{L}\p{N}`），支持直接搜 `北京`/`深圳`/`香港`/`粤`；③ 优化 `districts.py` `badge_for()` 排序：首都北京保持 `首都`，其余城市优先展示主导行业专业区（深圳/苏州/广州/宁波→`工业重镇`，香港→`金融中心`，澳门→`文体名城`，上海/杭州/成都/武汉/西安/南京→`科教名城`），无达标行业区时回退地标/行政中心；④ `yields.py` 为港澳台启用已披露门类就业合计（香港 `3,669,000`、澳门 `376,000`、台湾 `11,590,000`），同时保持五维产出公式与 `check.py` 严格一致。重建并终验 `pipeline check` 35 PASS / 0 WARN / 0 FAIL、`unittest` 181 项全绿、浏览器实拍 4 项修复全通过且 0 JS 报错。
+
+### Phase 3（2026-12-04）
+
+- 16 份 WGS-84 本地专题文件均与清单 SHA-256 前缀一致。标准库离线构建，来源目录合计 11 个来源、34 个文件。
+- 4,259 座原始电厂按单站及同格阈值筛选，140 处矿产油气点全部参与入图，合计 21 类 809 点。两处离岸油气田绘于最近国内陆地格，油气田面积汇总留空。33 个省级行政区有图示装机，澳门无入图装机，保留空值。
+- 2,944 条道路格链中 2,112 条为高速，1,304 条铁路格链中 634 条为高铁。港口 40 个、机场 108 个。货运 40 条中 37 条完全沿道路或铁路格链，3 条在断网处以国内陆地或水域格补接，路径仅作示意。
+- 55 座奇观按 15/5/20/15 全量入图。20 处保护区均有覆盖格，小于单格的范围用边界点所在格表示。历史层使用 176 处公开遗迹、12 条历史防线，117 个有明确遗迹关联的城市同步区块等级。保留 Phase 2 的 159 条区块依据和全部已授予的城市徽章，广州增加第六项雄关古迹。
+- 1,149 起事件覆盖 11,771 个唯一事件县对，1,836 县至少受影响一次。全部 2,875 县与原表逐县对账，灾害滤镜按主县展示同一计数。缺少可比的逐事件分省损失金额，相关值留空。
+- 实测 UTF-8 字节数：`resources.json` 222,267，`infrastructure.json` 217,304，`wonders.json` 28,097，`trade.json` 42,539，`military.json` 97,115，`disasters.json` 441,254，`states.json` 53,457，`counties.json` 831,772，`lenses.json` 1,536,871，`districts.json` 751,107，`sources.json` 13,548。
+- `uv run python -m pipeline check` 43 PASS / 0 WARN / 0 FAIL，`uv run python -m unittest discover -s tests` 170 项全绿。浏览器逐项操作六个地图图层开关、资源开关和灾害滤镜，抽检交通线、历史防线底纹、遗迹及货运弧线，控制台 0 错误。复用原有绘制代码，地图数据适配和专题提示采用本地口径。冻结美术、Phase 4 界面汉化及 `uv.lock` 无变更。
+- **Architect 视觉验收与精修（已通过）**：① 优化 `trade.py` 省级物流区锚点排序为 GDP 优先（其次常住人口），使新疆锚定乌鲁木齐（替代喀什）、山东锚定青岛（替代临沂）、内蒙古锚定鄂尔多斯、辽宁锚定大连，40 条贸易弧线更贴合经济大动脉（`trade.json` 42,722 字节）；② 精修 `web/js/ext/layers/tips.js` 专题悬浮提示：货运走廊与港口以 `¥1.12万亿 · 1.38亿吨` 紧凑中文单位展示（替代 13 位原始整型），奇观地标建成年份与高校预算分别以 `公元 366 年建 · 1987 年列入名录` / `年度预算 ¥385.7亿` 清晰呈现。重建并终验 `pipeline check` 43 PASS / 0 WARN / 0 FAIL、`unittest` 170 项全绿，1440×900 浏览器实拍全部 15 份 JSON HTTP 200、0 JS 报错。
