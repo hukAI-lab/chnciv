@@ -282,13 +282,20 @@ export function swatchLegend(items, label = "") {
 export function sizeLegend(values, r, fmt = String, label = "") {
   const rs = values.map((v) => Math.max(1.5, r(v)));
   const H = Math.ceil(Math.max(...rs) * 2 + 4);
+  const textW = (s) => {
+    let w = 0;
+    for (const ch of String(s)) w += ch.charCodeAt(0) > 0x7f ? 11 : 6.6;
+    return Math.ceil(w);
+  };
   let x = 4;
   const circles = values.map((v, i) => {
     const cx = x + rs[i];
-    x += rs[i] * 2 + 26;
-    return `<circle cx="${cx.toFixed(1)}" cy="${(H - rs[i] - 2).toFixed(1)}" r="${rs[i].toFixed(1)}"/><text x="${(cx + rs[i] + 3).toFixed(1)}" y="${H - 3}">${esc(fmt(v))}</text>`;
+    const txt = fmt(v);
+    const tx = cx + rs[i] + 4;
+    x = tx + textW(txt) + 12;
+    return `<circle cx="${cx.toFixed(1)}" cy="${(H - rs[i] - 2).toFixed(1)}" r="${rs[i].toFixed(1)}"/><text x="${tx.toFixed(1)}" y="${H - 3}">${esc(txt)}</text>`;
   }).join("");
-  return `<div class="adv-legend size">${label ? `<span class="t">${esc(label)}</span>` : ""}<svg width="${x + 20}" height="${H}" aria-hidden="true">${circles}</svg></div>`;
+  return `<div class="adv-legend size">${label ? `<span class="t">${esc(label)}</span>` : ""}<svg width="${Math.ceil(x)}" height="${H}" aria-hidden="true">${circles}</svg></div>`;
 }
 
 export { rampColor };

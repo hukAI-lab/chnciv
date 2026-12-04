@@ -31,10 +31,11 @@ export function mount(ctx) {
       tot += v;
       if (v > bv) { bv = v; best = k; }
     }
-    if (tot <= 0) continue; // no land-cover samples
+    const hasCover = (w.cover?.[i] || 0) > 0;
+    if (tot <= 0 && !hasCover) continue; // no land-cover samples
     cells++;
     for (const k of LAND_KEYS) sums[k] += P[k]?.[i] || 0;
-    dominant.get(best).push(i);
+    if (best) dominant.get(best).push(i);
   }
   const share = Object.fromEntries(LAND_KEYS.map((k) => [k, cells ? sums[k] / (cells * 100) : 0]));
   const other = Math.max(0, 1 - LAND_KEYS.reduce((a, k) => a + share[k], 0));

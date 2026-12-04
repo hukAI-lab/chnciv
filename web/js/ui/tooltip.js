@@ -16,9 +16,10 @@ function formatAdminLines(raw, o, i, city) {
     .filter(Boolean);
   if (!items.length) return [esc(stName)];
 
+  const DIRECT_ADMIN = new Set(["北京市", "天津市", "上海市", "重庆市", "香港特别行政区", "澳门特别行政区", "台湾省"]);
   const prefCity = (city && items.some((c) => c.city === city.name) ? city.name : primary?.city || items[0]?.city) || "";
   const prefix = [stName];
-  if (prefCity && prefCity !== stName && !prefCity.startsWith(stName)) prefix.push(prefCity);
+  if (prefCity && prefCity !== stName && !DIRECT_ADMIN.has(prefCity)) prefix.push(prefCity);
 
   const mainItems = prefCity ? items.filter((c) => c.city === prefCity) : items;
   const otherItems = prefCity ? items.filter((c) => c.city && c.city !== prefCity) : [];

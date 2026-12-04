@@ -157,7 +157,15 @@ def build():
                 primary = rows[k][col] if w["owner"][i] >= 0 and k >= 0 else None
                 if primary is None or vals[i] is None:
                     vals[i] = primary
-            note = "混合格在本省内按人口加权；主县缺测留空。"
+            fallback_notes = {
+                "income": "36 城取市级（2021/2024），其余县取 2024 省级；混合格按人口加权。",
+                "home": "35 城取 2024 市级，其余县取 2024 省级；混合格按人口加权。",
+                "poverty": "重点城市取市级（2021/2024），其余县取 2024 省级；混合格按人口加权。",
+                "broadband": "2024 省级口径；混合格在本省内按人口加权，主县缺测留空。",
+                "uninsured": "2024 省级口径（台湾缺测）；混合格按人口加权。",
+                "amenities": "2024 省级床位/绿地与 31 城 PM2.5 合成；混合格按人口加权。",
+            }
+            note = fallback_notes.get(lid, "混合格在本省内按人口加权；主县缺测留空。")
         domain = [0, len(CATEGORIES) - 1] if fmt == "category" else percentile_domain(vals, scale == "log")
         if domain is None or domain[0] == domain[1]:
             raise ValueError(f"No usable display domain for {lid}")

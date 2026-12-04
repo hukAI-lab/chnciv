@@ -54,7 +54,11 @@ export async function mount(ctx) {
     const rBody = section(el, { title: "货运廊道", kicker: esc(trade.vintage || ""), note: `${esc(trade.rule || "")}` });
     // Mode mix of the routes, value-weighted.
     const modeTot = {};
-    for (const r of routes) for (const [m, s] of Object.entries(r.modes || {})) modeTot[m] = (modeTot[m] || 0) + (s || 0) * r.value_cny;
+    for (const r of routes) {
+      const entries = Object.entries(r.modes || {}).filter(([, s]) => s > 0);
+      if (entries.length) for (const [m, s] of entries) modeTot[m] = (modeTot[m] || 0) + s * r.value_cny;
+      else if (r.top_mode) modeTot[r.top_mode] = (modeTot[r.top_mode] || 0) + r.value_cny;
+    }
     const modeParts = (trade.modes || []).map((m) => ({ key: m.id, label: m.name, value: modeTot[m.id] || 0, color: MODE_COLOR[m.id] || "#999", text: money((modeTot[m.id] || 0)) })).filter((p) => p.value > 0);
     rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${routes.length} 条廊道的运输方式（按货值）</h4>`);
     const modeBar = shareBar(rBody, {
@@ -144,7 +148,7 @@ export async function mount(ctx) {
           { label: "货运量", value: `${count3(r.tonnes)} 吨`, sub: "" },
           { label: "里程", value: `${int(r.dist_km)} km`, sub: "" },
         ])}
-        <p class="adv-note"><b>运输方式：</b> ${parts.map(([m, s]) => `${esc(modeName.get(m) || m)} ${pct(s)}`).join(" · ")}。<b>主要货物：</b> ${esc(comm[r.top_commodity] || "–")}。</p>
+        <p class="adv-note"><b>${parts.length ? "运输方式" : "主导运输方式"}：</b> ${parts.length ? parts.map(([m, s]) => `${esc(modeName.get(m) || m)} ${pct(s)}`).join(" · ") : `${esc(modeName.get(r.top_mode) || r.top_mode || "–")}（全方式校准货量）`}。<b>主要货物：</b> ${esc(comm[r.top_commodity] || "–")}。</p>
         <button type="button" class="adv-mini" data-unpin>关闭</button></div>`;
       rDetail.querySelector("[data-unpin]").addEventListener("click", () => selectRoute(st.route));
     }

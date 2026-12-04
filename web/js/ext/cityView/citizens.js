@@ -15,7 +15,7 @@ const ROWS = [
   { id: "workforce", title: "就业", sub: "按职业", n: null },
   { id: "age", title: "年龄", sub: "按年龄段", n: null },
   { id: "commute", title: "通勤", sub: "通勤方式", n: null },
-  { id: "education", title: "教育", sub: "25 岁及以上", n: 10 },
+  { id: "education", title: "教育", sub: "6 岁及以上", n: 10 },
   { id: "nativity", title: "人口来源", sub: "户籍与流入地", n: 10 },
 ];
 
@@ -117,7 +117,7 @@ export function citizensHtml(m, data) {
       const sh = row.shares?.[k], us = nat[rd.id]?.shares?.[k];
       const sp = specs.get(`${rd.id}|${k}`);
       const chev = sp ? `<em class="${sp.ratio >= 1 ? "up" : "down"}" title="${sp.ratio.toFixed(1)} 倍于全国占比">${sp.ratio >= 1 ? "▲" : "▼"}</em>` : "";
-      return `<span class="cv-cz-k${figs[k] ? "" : " zero"}" data-k="${esc(k)}" title="${esc(label[rd.id]?.[k] || k)}: ${sh != null ? pct(sh, 1) : "–"}${us != null ? ` （全国 ${pct(us, 1)})` : ""}${figs[k] ? "" : ". 取整后无对应小人。"}"><i style="background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}"></i>${esc(label[rd.id]?.[k] || k)} <small>${sh != null ? pct(sh, 0) : "–"}</small>${chev}</span>`;
+      return `<span class="cv-cz-k${figs[k] ? "" : " zero"}" data-k="${esc(k)}" title="${esc(label[rd.id]?.[k] || k)}: ${sh != null ? pct(sh, 1) : "–"}${us != null ? `（全国 ${pct(us, 1)}）` : ""}${figs[k] ? "" : "，取整后无对应小人。"}"><i style="background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}"></i>${esc(label[rd.id]?.[k] || k)} <small>${sh != null ? pct(sh, 0) : "–"}</small>${chev}</span>`;
     }).join("");
     // U.S. comparison bar (shares), aligned with the figures' order.
     const usBar = nat[rd.id]?.shares ? `<div class="cv-cz-us" title="全国构成（顺序一致）"><span>全国</span><div>${keys.map((k) => {
@@ -145,7 +145,7 @@ export function citizensHtml(m, data) {
     ${great}
     ${unreliable}
     <div class="cv-cz${row0.reliable === false ? " unreliable" : ""}">${rows}</div>
-    <p class="cv-note">${esc(data.vintage || "第七次全国人口普查（2020）")}。各行小人数按最大余数法取整以保证合计一致；悬停或点击小人可查看占比。▲▼ 表示不低于全国占比的 1.5 倍或不高于 0.67 倍。</p>`;
+    <p class="cv-note">${esc(data.vintage || "第七次全国人口普查（2020）")}。各行按所辖县级单元七普表汇总（不含单列功能区或开发区时，人数可能与全市公报常住人口存在差异）；小人数按最大余数法取整以保证合计一致，悬停或点击小人可查看占比。▲▼ 表示不低于全国占比的 1.5 倍或不高于 0.67 倍。</p>`;
 }
 
 /** Paint the figure canvases and wire the read-outs. */

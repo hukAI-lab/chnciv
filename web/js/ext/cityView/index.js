@@ -57,7 +57,7 @@ export async function install(app) {
     b.type = "button";
     b.className = "cv-open";
     b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>打开城市视图</span><span class="cv-open-go" aria-hidden="true">›</span>`;
-    b.title = `Open ${city.name} in the 城市视图： its · 城市地格, citizens, economy, workforce, resources and peers`;
+    b.title = `在城市视图中查看${city.name}：六边形地格、市民构成、经济、就业、资源与同类城市对比`;
     b.onclick = () => openCityView(city);
     head.appendChild(b);
     addDistrictsLink(panel, city);
@@ -66,7 +66,7 @@ export async function install(app) {
   // The quick panel's industry list (ACS C24030: where residents work) is not the City View's Districts (BLS QCEW:
   // industries concentrated in the metro's own jobs). A line under it says so and opens the Districts tab.
   function addDistrictsLink(panel, city) {
-    const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /where (people|residents) work/i.test(s.querySelector("h3")?.textContent || ""));
+    const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /居民就业行业|where (people|residents) work/i.test(s.querySelector("h3")?.textContent || ""));
     if (!sec || sec.querySelector(".cv-plink")) return;
     const p = document.createElement("p");
     p.className = "cv-plink";
@@ -89,7 +89,7 @@ export async function install(app) {
   const fallbackCtx = () => ({
     w: app.w, nation: app.data.nation, states: app.data.states, cities: app.data.cities,
     onClose: () => app.clearSelection(),
-    onPedia: () => app.pedia?.open?.("产出"),
+    onPedia: () => app.pedia?.open?.("Yields"),
     onState: (idx) => app.selectState(idx, { fly: true }),
     onCity: (c) => app.selectCity(c, { fly: true }),
   });
@@ -129,7 +129,7 @@ export async function install(app) {
         onPeer: (id) => openCityView(app.cityById.get(id)),
         onSite: (s) => flyToSite(s),
         onSiteHover: (s) => layer.focus(s ? s.item.cell ?? -1 : cv.pinned),
-        onPedia: () => app.pedia?.open?.("产出"),
+        onPedia: () => app.pedia?.open?.("Yields"),
         loadCounties: () => app.loadCounties(),
         loadData: (name) => app.loadData(name),
         onDistricts: (list) => {

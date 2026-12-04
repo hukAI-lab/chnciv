@@ -114,7 +114,7 @@ def links_of(grid: HexGrid, run: list[int]) -> list[tuple[int, int]]:
     return out
 
 
-def network_links(grid, proj, owner, features, *, names=False):
+def network_links(grid, proj, owner, features, *, names=False, fips_by_owner=None):
     pairs = {}
     for feature in features:
         rank = feature["class"]
@@ -127,6 +127,9 @@ def network_links(grid, proj, owner, features, *, names=False):
             for run in sample_cells(grid, [proj(lon, lat) for lon, lat in line]):
                 for a, b in links_of(grid, run):
                     if -2 in (owner[a], owner[b]) or max(owner[a], owner[b]) < 0:
+                        continue
+                    # Do not draw a solid highway across the Qiongzhou Strait (Xuwen–Haikou is a Ro-Ro ferry).
+                    if fips_by_owner and owner[a] >= 0 and owner[b] >= 0 and {fips_by_owner[owner[a]], fips_by_owner[owner[b]]} == {"44", "46"}:
                         continue
                     if (a, b) not in pairs or priority < pairs[(a, b)][0]:
                         pairs[a, b] = (priority, name)
@@ -161,8 +164,8 @@ def build():
     bounds = load_interim("cn_boundaries")
     cities = read_json(WEB_DATA, "cities.json")
     loc = Locator(w, bounds["states"], cities, bounds["counties"])
-    roads = network_links(loc.grid, loc.proj, loc.owner, cn["roads"], names=True)
-    rail = network_links(loc.grid, loc.proj, loc.owner, cn["rail"])
+    roads = network_links(loc.grid, loc.proj, loc.owner, cn["roads"], names=True, fips_by_owner=w["states"])
+    rail = network_links(loc.grid, loc.proj, loc.owner, cn["rail"], fips_by_owner=w["states"])
     write_web("infrastructure.json", {
         "version": 1, "sources": ["cn_transport"],
         "vintage": {"roads": "Natural Earth v5.1.2 与国内干线补充", "rail": "Natural Earth v5.1.2 与国内干线补充",

@@ -40,11 +40,14 @@ TYPE_STYLE = [
 ]
 
 
+UNIT_LABELS = {"km² play area": "平方公里"}
+
+
 def resource_types(minerals):
     units = defaultdict(set)
     for row in minerals:
         if row["unit"] is not None:
-            units[row["type"]].add(row["unit"])
+            units[row["type"]].add(UNIT_LABELS.get(row["unit"], row["unit"]))
     types = []
     for tid, name, category, emoji, color in TYPE_STYLE:
         if tid in units:
@@ -104,7 +107,8 @@ def power_plants(loc, rows):
 def mineral_items(loc, rows):
     groups = defaultdict(list)
     for row in rows:
-        at = loc.required_site(row, rings=None if row["type"] in NOT_ADDITIVE else 2)
+        offshore_snap = row["type"] in NOT_ADDITIVE
+        at = loc.required_site(row, rings=None if offshore_snap else 2, offshore_no_cbsa=offshore_snap)
         groups[row["type"], at["cell"]].append((row, at, row["value"]))
     return [_item(group, _value(group, additive=kind not in NOT_ADDITIVE)) for (kind, _), group in groups.items()]
 

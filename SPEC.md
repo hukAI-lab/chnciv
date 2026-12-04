@@ -79,7 +79,7 @@
        - 其余高山（天山/阿尔泰/祁连/横断山等）：`snowy = cv === COVER.ICE || rel === 3 || (desert ? elev > 3400 || emax > 3800 : elev > 2800 || emax > 3400)`，`alpine = rel === 3 || (rel === 2 && emax > 4000)`。
 2. **`web/js/render/map.js`（仅限 L585–625 省名绘制 + 南海附图框钩子）**：
    - **修复原版 CJK 陷阱（L589）**：原版 `const abbr = lbl.text.length <= 3` 会把几乎所有 2–3 字中国省名（如“新疆”“西藏”“四川”）当成美国 2 字母小州缩写压缩成 ≤15px 小字！改为依据 `cells[lbl.state] < 28`（仅北京/天津/上海/香港/澳门/宁夏/海南/台湾等小面积省区走紧凑标签逻辑），并将 CJK 字符宽估算系数由 `0.78` 调整为 `1.0`。
-   - 省名字体 `LABEL_FONT` 追加中文衬线回退，在渲染末端调用南海诸岛附图框绘制。
+   - 省名字体 `LABEL_FONT` 追加中文衬线回退，针对汉字笔画在复杂地形底图上的可读性微调省名描边与不透明度（`lineWidth` 下限 `1.8` / `0.085×px`、描边 `rgba(22,16,9,…)`、填充不透明度 `0.78` / 紧凑 `0.86`，Phase 1 验收确认），并在渲染末端调用南海诸岛附图框绘制。
 3. **中文字体栈与数字/货币格式化**：
    - `web/css/style.css`、`web/js/render/banners.js`、`web/js/render/map.js` 的 `--serif` / `SERIF` 追加：`"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun"`；`--sans` / `SANS` 追加：`"PingFang SC", "Microsoft YaHei", "Noto Sans SC"`。保留原版所有字号比例与金属青铜渐变（`BRONZE` / `GOLD` / `INK`）。
    - `web/js/format.js`、`web/js/ext/cityView/fmt.js`、`web/js/ext/advisors/core/fmt.js` 适配中文习惯：货币符号改为 **`¥`**，大数缩写支持 **`万` / `亿` / `万亿`**（如 `¥4.72万亿`、`2186万`），保持短小紧凑不撑破青铜铭牌。

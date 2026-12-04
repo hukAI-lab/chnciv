@@ -126,7 +126,7 @@ def build_routes(grid, owner, links, zones, freight):
         routes.append({"a": a, "b": b, "rank": rank, "value_cny": row["value_cny"], "tonnes": row["tonnes"],
                        "value_musd": None,
                        "tons_k": round(row["tonnes"] / TONNES_PER_SHORT_TON / 1000, 3) if row["tonnes"] is not None else None,
-                       "tmiles_m": None, "modes": {row["mode"]: 1}, "top_mode": row["mode"],
+                       "tmiles_m": None, "modes": {}, "top_mode": row["mode"],
                        "top_commodity": row["commodity"], "dist_km": round(dist), "path": path, "bridged": bridged})
     return routes
 

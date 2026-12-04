@@ -423,7 +423,7 @@ function extendCitizens(data, cz) {
       description: `${label.get(`${row}.${key}`) || lbl} · ${vint}。缺测留空。`,
     })),
     F4("cz_median_age", "年龄中位数", "岁", { unit: "岁", source: "cn_census", group: grp.age, description: `本市居民年龄中位数（${vint}）。` }),
-    F4("cz_degree", "本科及以上", "pct", { unit: "占 25 岁及以上人口", source: "cn_census", group: grp.education, description: `25 岁及以上人口中本科及以上教育占比（${vint}）。` }),
+    F4("cz_degree", "本科及以上", "pct", { unit: "占 6 岁及以上人口", source: "cn_census", group: grp.education, description: `6 岁及以上人口中本科及以上教育占比（${vint}）。` }),
     F4("cz_specialist", "代表性人群", "text", { source: "cn_census", group: "市民", description: `相对全国占比差异最大的代表性人群（至少 1.5 倍）。 ${cz.rule?.text || ""}` }),
   ]);
   for (const r of metros.rows) {

@@ -165,7 +165,7 @@ export function mount(ctx) {
     onClick: (x) => setState(st.state === x.row.key ? null : x.row.key, true),
   });
   const noPower = states.filter((s) => !(s.energy?.total > 0)).map((s) => s.abbr);
-  if (noPower.length) sBody.insertAdjacentHTML("beforeend", `<p class="adv-note">暂无入图电力设施： ${esc(noPower.join(", "))}.</p>`);
+  if (noPower.length) sBody.insertAdjacentHTML("beforeend", `<p class="adv-note">暂无入图电力设施：${esc(noPower.join("、"))}。</p>`);
 
   // --- explainer ------------------------------------------------------------------------------------------------
   const eBody = section(el, { title: "资源图示与口径", note: "各资源类型的收录门槛和数据来源。" });

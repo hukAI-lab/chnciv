@@ -164,7 +164,7 @@ export function createModel(w) {
         kind: "wonder", data: x, cell: x.cell, wkind: x.kind, prio: (x.rank || 99) * 4 + k * 0.01, minRpx: SITE_RULES.wonder.minRpx(),
         pref: towards(w, x, 90), variant: hashStr(x.id) % 3, motif: wonderMotif(x),
       }));
-      m.parks = (data?.wonders || []).filter((x) => Array.isArray(x.cells) && x.cells.length > 1)
+      m.parks = (data?.wonders || []).filter((x) => Array.isArray(x.cells) && x.cells.length >= 1)
         .map((x) => ({ wonder: x, ...prepareCellSet(w, x.cells) }));
     } else if (name === "trade") {
       if (data?.units?.value_cny) {

@@ -69,15 +69,20 @@ class Locator:
             state = self.abbr_of.get(city_id[:2], state)
         return geoid, cbsa, state
 
-    def place(self, lon, lat, rings=2, *, city_id=None):
+    def place(self, lon, lat, rings=2, *, city_id=None, offshore_no_cbsa=False):
         if lon is None or lat is None:
             return None
         x, y = self.proj(lon, lat)
         cell = self.grid.cell_at(x, y)
         if cell < 0:
             return None
+        offshore = False
         # Search the whole neighbourhood by projected distance, keeping the true point.
         if cell not in self.land:
+            offshore = (
+                (self.county_idx is None or self.county_idx.locate(lon, lat) < 0)
+                and (self.state_idx is None or self.state_idx.locate(lon, lat) < 0)
+            )
             candidates = self.land.keys()
             if rings is not None:
                 reached, frontier = {cell}, {cell}
@@ -89,11 +94,13 @@ class Locator:
             if cell < 0:
                 return None
         geoid, cbsa, state = self._resolve_admin(lon, lat, cell, city_id=city_id)
+        if offshore_no_cbsa and offshore:
+            cbsa = None
         return {"x": round(x, 1), "y": round(y, 1), "cell": cell, "county": geoid,
                 "cbsa": cbsa, "state": state}
 
-    def required_site(self, row, rings=2, *, city_id=None):
-        at = self.place(row["lon"], row["lat"], rings, city_id=city_id)
+    def required_site(self, row, rings=2, *, city_id=None, offshore_no_cbsa=False):
+        at = self.place(row["lon"], row["lat"], rings, city_id=city_id, offshore_no_cbsa=offshore_no_cbsa)
         if at is None:
             raise ValueError(f"No eligible domestic land cell for {row['id']}")
         return at

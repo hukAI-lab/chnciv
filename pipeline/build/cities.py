@@ -201,6 +201,7 @@ def build() -> None:
     write_web("cities.json", cities)
     write_web("nation.json", {"vintage": "七普就业（港澳台 2024）与 2010–2024 常住人口",
                               "year": 2024, "gdp_vintage": "各地公布年份 2021–2024，人民币当年价",
+        "gdp_by_year": {"2021": 114923700000000, "2024": 134908400000000},
                               "growth_note": "人口取地区最新观测，增长为 2020 至末年或 2010–2020 的复合年均率。",
                               "income_note": "median_income 为全体居民人均可支配收入，home_value 为住宅均价（元/平方米）。",
                               "nation": area_profile(econ, living, "national", "000000"),

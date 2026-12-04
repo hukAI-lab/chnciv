@@ -15,7 +15,8 @@ export function sparkline(series, { fmt, color = "#ecd08e", height = 92, title =
   const span = hi - lo || hi * 0.01 || 1;
   lo -= span * 0.12;
   hi += span * 0.12;
-  const X = (k) => padL + (k / (series.length - 1)) * (W - padL - padR);
+  const y0 = series[0].year, y1 = series.at(-1).year;
+  const X = (k) => padL + ((y1 > y0 ? (series[k].year - y0) / (y1 - y0) : k / (series.length - 1)) * (W - padL - padR));
   const Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
   const pts = series.map((p, k) => [X(k), Y(p.value)]);
   const line = pts.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");

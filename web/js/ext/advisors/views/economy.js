@@ -124,9 +124,15 @@ export function mount(ctx) {
   scCtl.className = "adv-row";
   scBody.appendChild(scCtl);
   let colorBy = "lq", allMetros = false;
+  const colorOptions = [
+    { value: "lq", label: "所选行业区位商" },
+    ...(rows.some((r) => fin(r.v.unemployment)) ? [{ value: "unemployment", label: "失业率" }] : []),
+    { value: "median_income", label: "可支配收入" },
+    { value: "none", label: "无" },
+  ];
   selectBox(scCtl, {
     label: "设色", value: colorBy,
-    options: [{ value: "lq", label: "所选行业区位商" }, { value: "unemployment", label: "失业率" }, { value: "median_income", label: "可支配收入" }, { value: "none", label: "无" }],
+    options: colorOptions,
     onChange: (v) => { colorBy = v; drawScatter(); },
   });
   segmented(scCtl, { label: "城市", value: "big", options: [{ value: "big", label: `${count3(METRO_MIN)}+` }, { value: "all", label: "全部" }], onChange: (v) => { allMetros = v === "all"; drawScatter(); } });
@@ -162,12 +168,16 @@ export function mount(ctx) {
     const cv = (r) => (colorBy === "lq" ? lq(r) : colorBy === "none" ? null : r.v[colorBy]);
     let color = null, legend = "";
     if (colorBy !== "none") {
-      const dom = robustDomain(list.map(cv), 0.03, colorBy === "lq") || [0, 1];
-      const spec = colorBy === "lq" ? { type: "seq", domain: [Math.max(0.2, dom[0]), Math.max(1.5, dom[1])], log: true, ramp: RAMPS.seq } : { type: "seq", domain: dom, ramp: colorBy === "unemployment" ? RAMPS.heat : RAMPS.gold };
-      const cs = colorScale(spec);
-      color = (c) => cs(c);
-      const f = colorBy === "lq" ? (v) => `×${v.toFixed(1)}` : colorBy === "unemployment" ? (v) => pct(v) : money;
-      legend = rampLegend({ ramp: spec.ramp, domain: spec.domain, fmt: f, log: spec.log, label: colorBy === "lq" ? `专业化 · ${short(nation.industries[industry]).toLowerCase()}` : colorBy === "unemployment" ? "失业率" : "人均可支配收入" });
+      const dom = robustDomain(list.map(cv), 0.03, colorBy === "lq");
+      if (dom) {
+        const spec = colorBy === "lq" ? { type: "seq", domain: [Math.max(0.2, dom[0]), Math.max(1.5, dom[1])], log: true, ramp: RAMPS.seq } : { type: "seq", domain: dom, ramp: colorBy === "unemployment" ? RAMPS.heat : RAMPS.gold };
+        const cs = colorScale(spec);
+        color = (c) => cs(c);
+        const f = colorBy === "lq" ? (v) => `×${v.toFixed(1)}` : colorBy === "unemployment" ? (v) => pct(v) : money;
+        legend = rampLegend({ ramp: spec.ramp, domain: spec.domain, fmt: f, log: spec.log, label: colorBy === "lq" ? `专业化 · ${short(nation.industries[industry]).toLowerCase()}` : colorBy === "unemployment" ? "失业率" : "人均可支配收入" });
+      } else {
+        legend = `<p class="adv-note">当前设色指标暂无有效观测。</p>`;
+      }
     }
     const labels = [...list].sort((a, b) => (b.v.population || 0) - (a.v.population || 0)).slice(0, 8).map((r) => r.key);
     scatter.update({

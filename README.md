@@ -10,7 +10,7 @@
 uv run python -m pipeline serve
 ```
 
-打开浏览器访问 http://127.0.0.1:8765/。发布包自带构建后的 15 份 JSON，网页可由任意静态 HTTP 服务器提供。美术画廊位于 `/dev/art.html`。
+打开浏览器访问 http://127.0.0.1:8765/。发布包自带构建后的 15 份 JSON，网页可由任意静态 HTTP 服务器提供。美术画廊 `/dev/art.html` 位于源码目录（仓库或 `chnciv-source.zip` 解压后的 `web/`），不随精简公开站点目录打包。
 
 ## 数据与发布
 

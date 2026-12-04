@@ -103,10 +103,10 @@ export function install(app) {
       if (t.hasAttribute("data-frame")) return link.frame() || frameNation(app);
     });
     root.querySelector(".adv-tabs").addEventListener("keydown", (e) => {
-      if (!["ArrowLeft", "ArrowRight", "住宅", "End"].includes(e.key)) return;
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
       const tabs = [...root.querySelectorAll(".adv-tabs [role=tab]")];
       let i = tabs.indexOf(document.activeElement);
-      i = e.key === "住宅" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      i = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
       e.preventDefault();
       tabs[i].focus();
       switchTo(tabs[i].dataset.adv);

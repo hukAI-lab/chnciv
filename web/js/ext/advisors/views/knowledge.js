@@ -121,8 +121,12 @@ export function mount(ctx) {
   const bBody = section(el, { title: "固定宽带普及分布", note: "按每百人固定宽带接入用户数分组。悬停图表可在地图定位。" });
   const bHost = document.createElement("div");
   bBody.appendChild(bHost);
+  const bbVals = counties.rows.map((r) => r.v.broadband).filter(fin);
+  const bbMin = bbVals.length ? Math.max(0, Math.floor(Math.min(...bbVals) * 20) / 20) : 0.35;
+  const bbMax = bbVals.length ? Math.min(1, Math.ceil(Math.max(...bbVals) * 20) / 20) : 0.65;
+  const bbHistDom = bbMax > bbMin ? [bbMin, bbMax] : [0, 1];
   const bbHist = histogram(bHost, {
-    values: counties.rows.map((r) => ({ key: r.key, v: r.v.broadband })), bins: 30, domain: [0.5, 1], height: 120,
+    values: counties.rows.map((r) => ({ key: r.key, v: r.v.broadband })), bins: 25, domain: bbHistDom, height: 120,
     fmt: (v) => fmtShort("pct", v), unitLabel: "县级行政区", label: "县级固定宽带普及率分布",
     colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: RAMPS.seq })(t),
     onHover: (bin) => link.hover(bin ? rowsHighlight(counties, bin.keys.map((k) => counties.byKey.get(k)), { dim: true }) : null),

@@ -232,6 +232,6 @@ export function resourceValue(item, type, compact) {
   if (u === "MW") return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} GW` : `${Math.round(v)} MW`;
   if (u === "employees") return `${compact(v)} 人就业`;
   if (/tons/.test(u)) return `${compact(v)} 吨/年`;
-  if (/km²/.test(u)) return `${compact(v)} 平方公里`;
+  if (/km²|平方公里/.test(u)) return `${compact(v)} 平方公里`;
   return `${compact(v)} ${u}`.trim();
 }

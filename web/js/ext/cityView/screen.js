@@ -60,6 +60,8 @@ function header(m) {
   const yrs = Array.isArray(c.growth_years) ? c.growth_years : null;
   const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="常住人口复合年均增长 ${yrs ? `${yrs[0]}–${yrs[1]}` : ""} · 全国 ${signed(n.growth)}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>${yrs.join("–")}</small>` : ""}</span>`;
   const perCap = c.gdp != null && c.population ? c.gdp / c.population : null;
+  const popYear = Array.isArray(c.growth_years) && c.growth_years.length ? c.growth_years.at(-1) : null;
+  const perCapTip = c.gdp_year && popYear && c.gdp_year !== popYear ? ` title="按 ${c.gdp_year} 年 GDP ÷ ${popYear} 年人口估算"` : "";
   const r = c.ranks || {};
   const N = (k) => countOf(cities, k);
   return `
@@ -80,7 +82,7 @@ function header(m) {
     <div class="cv-headline">
       <div class="cv-big"><span class="lbl">${icon("pop", "👥", { size: 13 })} 人口</span><b>${int(c.population)}</b>${growth}</div>
       <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${
-        perCap != null ? `<span class="cv-sub">${money(perCap)} 人均</span>` : ""}</div>
+        perCap != null ? `<span class="cv-sub"${perCapTip}>${money(perCap)} 人均</span>` : ""}</div>
     </div>
     <div class="cv-ranks" aria-label="${cities.length} 个城市的排名">
       ${rankBadge(r.population, N("population"), "人口")}
@@ -209,14 +211,20 @@ function economy(m) {
       <span class="cv-ind-v">${d.estimated ? "≈" : ""}${money(d.value)} <small>${pct(d.share, 0)}</small></span>
       ${bar(d.share / maxShare, d.lq != null && d.lq >= 1.25 ? "#9fd76a" : "#c9a45c", d.natShare / maxShare)}
     </div>`;
+  const isHmt = c.id === "710000" || c.id === "810000" || c.id === "820000";
+  const popYear = Array.isArray(c.growth_years) && c.growth_years.length ? c.growth_years.at(-1) : null;
+  const perCapNote = c.gdp_year && popYear && c.gdp_year !== popYear ? `（${c.gdp_year} GDP / ${popYear} 人口）` : "";
+  const natGdpRef = !isHmt && c.gdp_year ? (nat.gdp_by_year?.[String(c.gdp_year)] ?? (c.gdp_year === nat.year ? n.gdp : null)) : null;
+  const gdpShare = c.gdp != null && natGdpRef ? pct(c.gdp / natGdpRef, 2) : "–";
+  const gdpShareSub = isHmt ? "全国为大陆口径" : natGdpRef ? `${c.gdp_year} 年大陆口径 · ${pct(c.population / n.population, 2)} 人口` : "缺同年全国分母";
   return `
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
     <h3 id="cv-h-economy">${icon("y-gold", "💰", { size: 15 })}经济</h3>
     <div class="cv-gdp">
-      <div><span class="lbl">GDP${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b>${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} / ${countOf(cities, "gdp")}</small>` : ""}</div>
-      <div><span class="lbl">人均 GDP</span><b>${money(perCap)}</b>${
-        usPerCap ? `<small class="${perCap >= usPerCap ? "good" : "bad"}">全国 ${money(usPerCap)}</small>` : ""}</div>
-      <div><span class="lbl">占全国 GDP</span><b>${c.gdp != null && n.gdp ? pct(c.gdp / n.gdp, 2) : "–"}</b><small>${pct(c.population / n.population, 2)} 的人口</small></div>
+      <div><span class="lbl">GDP${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} / ${countOf(cities, "gdp")}</small>` : ""}</div>
+      <div${perCapNote ? ` title="按 ${esc(perCapNote)}估算"` : ""}><span class="lbl">人均 GDP</span><b style="white-space:nowrap">${money(perCap)}</b>${
+        usPerCap ? `<small class="${perCap >= usPerCap ? "good" : "bad"}">${perCapNote || `全国 ${money(usPerCap)}`}</small>` : ""}</div>
+      <div><span class="lbl">占全国 GDP</span><b>${gdpShare}</b><small>${esc(gdpShareSub)}</small></div>
     </div>
     <h4 class="cv-h4">五维产出 <span class="muted">城市排名</span></h4>
     <div class="cv-yields">${yields}</div>

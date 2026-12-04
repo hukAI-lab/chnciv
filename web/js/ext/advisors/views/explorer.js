@@ -154,6 +154,21 @@ export async function mount(ctx) {
     }
     colsBox.innerHTML = `<summary class="adv-mini">指标（${on.size}）</summary><div class="adv-cols-pop">${[...groups].map(([g, list]) => `<fieldset><legend>${esc(g)}</legend>${list.map((f) => `<label title="${esc(f.description)}"><input type="checkbox" value="${esc(f.key)}"${on.has(f.key) ? " checked" : ""}> ${esc(f.label)}</label>`).join("")}</fieldset>`).join("")}</div>`;
   }
+  colsBox.addEventListener("toggle", () => {
+    if (!colsBox.open) return;
+    const pop = colsBox.querySelector(".adv-cols-pop");
+    if (!pop) return;
+    pop.style.left = "";
+    pop.style.right = "";
+    pop.style.maxWidth = "calc(100vw - 24px)";
+    const r = pop.getBoundingClientRect();
+    if (r.right > window.innerWidth - 12) {
+      pop.style.left = "auto";
+      pop.style.right = "0";
+      const r2 = pop.getBoundingClientRect();
+      if (r2.left < 12) pop.style.right = `${Math.round(r2.left - 12)}px`;
+    }
+  });
   colsBox.addEventListener("change", (e) => {
     const k = e.target.value;
     const list = st.cols[st.level].filter((x) => x !== k);

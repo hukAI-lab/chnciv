@@ -114,8 +114,30 @@ class ChinaReleaseTests(unittest.TestCase):
         self.assertEqual(mil_by_name["安阳殷墟（商代晚期都城）"]["state"], "豫")
         self.assertEqual(mil_by_name["深圳南头古城（岭南海防重镇）"]["state"], "粤")
         self.assertEqual(mil_by_name["潼关故城（关中东门户）"]["state"], "陕")
-        # 4. Zero 2015-vintage city GDPs remain.
+        # 4. Zero 2015-vintage city GDPs remain and Danzhou uses official 2024 communique GDP.
         self.assertTrue(all((c.get("gdp_year") or 0) >= 2021 for c in self.data["cities"]))
+        cities_by_id = {c["id"]: c for c in self.data["cities"]}
+        self.assertEqual(cities_by_id["460400"]["gdp"], 101_272_000_000)
+        self.assertEqual(set(self.data["nation"]["gdp_by_year"]), {"2021", "2024"})
+        # 5. Second-auditor fixes: Jinshanling in Hebei/Chengde, no Qiongzhou road bridge, no air freight overcount,
+        #    offshore oil/gas cbsa=None with Chinese unit, and restored Home key / Chinese cityView labels.
+        self.assertEqual((mil_by_name["金山岭长城"]["state"], mil_by_name["金山岭长城"]["cbsa"], mil_by_name["金山岭长城"]["county"]), ("冀", "130800", "130824"))
+        w_fips = [s["fips"] for s in world["states"]]
+        for edge in infra["roads"]:
+            a, b = edge[0], edge[1]
+            if world["owner"][a] >= 0 and world["owner"][b] >= 0:
+                self.assertNotEqual({w_fips[world["owner"][a]], w_fips[world["owner"][b]]}, {"44", "46"})
+        for route in self.data["trade"]["routes"]:
+            self.assertNotEqual(route["top_mode"], "air")
+            self.assertEqual(route["modes"], {})
+        oil_type = next(t for t in self.data["resources"]["types"] if t["id"] == "oil")
+        self.assertEqual(oil_type["unit"], "平方公里")
+        nanhai_e = next(it for it in self.data["resources"]["items"] if "oil_nanhai_e" in it["source_ids"])
+        self.assertIsNone(nanhai_e["cbsa"])
+        self.assertIn('"Home"', (WEB / "js/ext/advisors/index.js").read_text(encoding="utf-8"))
+        self.assertNotIn('"住宅"', (WEB / "js/ext/advisors/index.js").read_text(encoding="utf-8"))
+        self.assertIn("6 岁及以上", (WEB / "js/ext/cityView/citizens.js").read_text(encoding="utf-8"))
+        self.assertIn("居民就业行业", (WEB / "js/ext/cityView/index.js").read_text(encoding="utf-8"))
 
     def test_catalog_cross_references_and_files(self):
         entries = self.data["sources"]
