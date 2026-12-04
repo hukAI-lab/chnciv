@@ -3,8 +3,8 @@
 > 每次完成一个 Phase 并通过 `pipeline check` + 视觉验收后，立刻在此打勾并执行 `git commit`，然后开启全新的 Codex 会话推进下一阶段。
 
 ## 当前状态
-- **活跃阶段**：`Phase 3（Phase 2 已验收并提交 → 待筹备 Phase 3 六专题图层本地真实数据）`
-- **基线 Commit**：Phase 1（`6b00e06`）+ 三级行政区悬浮提示（`77c2b29`）+ Phase 2（城市/五维产出/19 滤镜/市民与区块）已全量验收并提交；下一步由总架构师筹备 Phase 3 真实数据落盘 `data/raw_cn/{energy,transport,history,hazards}/` 后再启动 Codex Session 3。
+- **活跃阶段**：`Phase 3（本地真实专题数据已全部就绪 → 待 Codex Session 3 编码实现与验收）`
+- **基线 Commit**：Phase 1（`6b00e06`）+ 三级行政区悬浮提示（`77c2b29`）+ Phase 2（`e9148eb`）已全量验收提交；全部 16 份 Phase 3 权威专题图层数据已落盘 `data/raw_cn/{energy,transport,history,hazards}/` 并登记于 `data/raw_cn/MANIFEST_PHASE3.md`。
 
 ---
 
@@ -16,10 +16,10 @@
 - [x] `data/raw_cn/census7/`：七普分县汇总 CSV（2,875 县，含港澳 2021 普查与台湾，人口覆盖 99.76%）+ 市民构成 CSV（337 地区，7,414 行，见 `MANIFEST_PHASE2.md`）
 - [x] `data/raw_cn/econ/`：339 主城市 100% 真实 GDP + 34 省与 36 城 2024 可支配收入、人口时序（928 行）、GB/T 4754 二十门类就业（61,381 行）、市县归属表（2,843 行）
 - [x] `data/raw_cn/culture/`：《中国语言地图集》13 类分县方言区（2,875 县）+ 5,811 处国保 + 3,465 项国遗、`living.csv`（81 行 2024 NBS/CAUPD）、`district_evidence.csv`（159 行）
-- [ ] `data/raw_cn/energy/`：中国电厂（WRI GPPD / GEM）、矿产、油气田公开表
-- [ ] `data/raw_cn/transport/`：高铁/高速/国道路网矢量、港口吞吐量、民航机场吞吐量、省际货运廊道数据
-- [ ] `data/raw_cn/history/`：55 座中国奇观清单（国家公园/5A/高校经费/地标）+ 历代雄关、古战场、海防要塞与防线清单（公开史料）
-- [ ] `data/raw_cn/hazards/`：Phase 2 `county_counts.csv` 已就绪（2000–2025 USGS M≥5.0 强震 + JMA 西太台风，2,875 县）；Phase 3 补充 `events.csv` 与 `affected_counties.csv` 明细（含洪涝/地质灾害）
+- [x] `data/raw_cn/energy/`：WRI GPPD v1.3.0 + 2024 投产核电/水电/抽蓄/储能/风光大基地（4,259 座电厂）+ 140 处大型矿区与主力油气田（完整覆盖 21/21 类资源，见 `MANIFEST_PHASE3.md`）
+- [x] `data/raw_cn/transport/`：裁切版 NE 10m 路网 + 八纵八横高铁与高原干线（`roads.geojson` 3,534 段、`rail.geojson` 567 段）、40 大港口、108 民航机场（CAAC 2024）、34 省级物流区与 50 条跨省大动脉货运廊道
+- [x] `data/raw_cn/history/`：55 座中国奇观（15+5+20+15）+ 20 保护区多边形 + 176 处公开历代雄关/险关/海防古炮台/丝路边城/古战场/古都 + 12 条历史防线走廊 + 34 省历史名城与国保汇总
+- [x] `data/raw_cn/hazards/`：2000–2025 共 1,149 起真实自然灾害事件（905 强震 + 218 台风 + 26 重大洪涝/冰冻/山火/强对流）、11,771 条去重县级影响明细与精确同步的 `county_counts.csv`
 
 ---
 

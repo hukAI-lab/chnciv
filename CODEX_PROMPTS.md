@@ -54,15 +54,16 @@
 ---
 
 ## Session 3：Phase 3 — 能源矿产、高铁基建、55 奇观、贸易廊道、灾害与历代雄关
-- **推荐模型**：`GPT-6.2 Sol` ｜ **推理强度**：`Medium`（写 `trade.py` 路径与多图层联调时可调至 `High`）
+- **推荐模型**：`GPT-6.2 Sol` ｜ **推理强度**：`High`
 
 ```text
-请先阅读 AGENTS.md、PROGRESS.md、data/raw_cn/MANIFEST_PHASE3.md（如已存在），以及 SPEC.md 和 PLAN.md 中的 Phase 3 部分。
-本会话只做 Phase 3，严格复用原版图层契约与 sites/improvements 渲染代码（不修改冻结区）：
-1. 实现中国版 resources.json（21 类能源与矿产大基地）、infrastructure.json（八纵八横高铁 + 高速公路 + 主要港口 + 民航机场）、wonders.json（55 座中国奇观，按 4 条公开规则）、trade.json（40 条国内经贸货运廊道）、disasters.json（台风/地震/洪涝等自然灾害）；
-2. 将 military.json 完整本土化为「历代雄关与边防古迹（长城雄关、内陆险关、海防炮台、丝路边城、历代古战场、战略防线）」，严禁包含任何现代涉密军事设施，保持字段兼容以零改动复用原版堡垒与斜线渲染；
-3. 确保 infrastructure.json、military.json、wonders.json、trade.json 单文件体积均控制在 ~300 kB 以内；
-4. 运行 uv run python -m pipeline check 与 uv run python -m unittest discover -s tests，全部通过后更新 PROGRESS.md，汇报各文件体积/数量与建议 commit 信息后停止。
+请先阅读 AGENTS.md、PROGRESS.md、data/raw_cn/MANIFEST_PHASE3.md，以及 SPEC.md 和 PLAN.md 中的 Phase 3 部分。
+本会话只做 Phase 3，严格保护视觉冻结区，不要改动 Phase 4 前端汉化，也不要回退 Phase 1/2 已完成的精修：
+1. 严格按 data/raw_cn/MANIFEST_PHASE3.md 中的 16 份本地文件（energy/、transport/、history/、hazards/），仅用 Python 标准库编写 pipeline/sources/cn_{energy,transport,history,hazards}.py；
+2. 更新 pipeline/build/{resources,infrastructure,wonders,trade,military,disasters}.py，实现中国版 resources.json（全部 21 类能源矿产）、infrastructure.json（八纵八横高铁 + 高速公路 + 40 港口 + 108 机场）、wonders.json（全部 55 座中国奇观及 20 保护区格网，勿用 PER_METRO=2 裁掉 20 所大学）、trade.json（34 省级分区 Top 40 国内货运廊道）、disasters.json（1,149 起真实灾害事件，与 lenses/counties 共用同一去重计数函数）；
+3. 将 military.json 完整本土化为「历代雄关与边防古迹（长城雄关、内陆险关、海防古炮台、丝路边城、历代古战场、历代古都与 12 条历史防线）」，严禁包含任何现代涉密军事设施或文案，保留原字段键以零改动复用堡垒与斜线渲染；
+4. 联动重建 states.json（能源装机汇总）、counties.json、lenses.json、districts.json 与 sources.json；严格确保 infrastructure.json、military.json、wonders.json、trade.json 单文件 UTF-8 体积均 ≤ 300,000 字节；
+5. 新增 tests/test_cn_layers.py（验证 21 类资源、55 奇观、历史雄关非涉密、灾害去重一致及 4 文件 ≤ 300 kB 硬上限）并同步既有图层测试，运行 uv run python -m pipeline check 与 uv run python -m unittest discover -s tests，全部通过后更新 PROGRESS.md，汇报各文件体积/数量与建议 commit 信息后停止。
 ```
 
 ---
