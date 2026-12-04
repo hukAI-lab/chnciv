@@ -68,17 +68,18 @@
 
 ---
 
-## Session 4：Phase 4 — 全站中文精修、9 位顾问本土化、年鉴与打包
-- **推荐模型**：`GPT-6.2 Sol` ｜ **推理强度**：`Medium`（改造 `views/military.js` 可开 `High`）
+## Session 4：Phase 4 — 全站中文精修、9 位顾问本土化、年鉴与发布打包
+- **推荐模型**：`GPT-6.2 Sol` ｜ **推理强度**：`High`
 
 ```text
 请先阅读 AGENTS.md、PROGRESS.md，以及 SPEC.md 和 PLAN.md 中的 Phase 4 部分。
-本会话完成最终汉化、排版与发布收尾，严格保护视觉冻结区配色与交互手感：
-1. 汉化 web/index.html、main.js、app/{help,search,share}.js、ui/*、ext/cityView/*、ext/layers/tips.js 与全部 9 位顾问 + Explorer；其中搜索支持中文名 + 拼音首字母/省级简称；
-2. 改造 web/js/ext/advisors/views/military.js 为「兵要与雄关顾问」，改造 views/culture.js 宗教区块为「方言与地域文化圈」；
-3. 仅在 style.css、banners.js、map.js 追加中文字体栈（衬线配青铜羊皮纸风），并在 format.js / cityView/fmt.js / advisors/core/fmt.js 完成人民币 ¥ 与 万/亿 紧凑格式化；
-4. 确认 snapshot.js 分享卡片包含南海诸岛附图框与 chnciv 标题，运行 catalog 生成最新 sources.json，更新 pipeline/package.py 输出 chnciv.zip；
-5. 运行 uv run python -m pipeline check 与 uv run python -m unittest discover -s tests，确保 0 FAIL 并更新 PROGRESS.md 后停止。
+本会话完成最终全站汉化、排版与发布打包，严禁改动视觉冻结区（art/city,improvements,lod,people,sites,sprites,water.js、overlays.js、camera/color/hex.js 及 CSS 色彩变量），严禁回退 Phase 1–3 已完成的精修：
+1. 全面中文化所有可见 UI，彻底清零残留美国文案（包括 index.html 标题、顶部 UNITED STATES → 中华/中国、搜索占位符、Map 图层菜单 Roads/Railroads/Ports/Military/Wonders/Trade、快捷键帮助、年鉴 Almanac、City View 中的 US 均值/BORN ABROAD/BLS QCEW/U.S. GDP、以及全部 9 位顾问 + Explorer 中的 FEMA/NOAA/U.S. Religion Census/CDC PLACES/NPS 等残留英文）；
+2. 重点本土化改造两页顾问：web/js/ext/advisors/views/military.js → 「兵要与雄关顾问」（展示 6 类公开历史遗迹、12 条历史防线、各省国家历史文化名城与国保数，零现代军事表述）；web/js/ext/advisors/views/culture.js → 宗教区块改为「方言与地域文化圈」（13 类方言文化圈）+ 中国自然灾害与 55 奇观统计；
+3. 接入已落盘的 data/raw_cn/culture/search_aliases.csv（373 条：34 省 + 339 城，含多音字精校拼音/首字母/别名），使搜索同时支持中文、拼音全拼、首字母与简称（验证 北京 / bj / beijing / 京、厦门 / xm、重庆 / cq、香港 / hk 等）；
+4. 严格按视觉白名单，仅在 web/css/style.css、web/js/render/banners.js、web/js/render/map.js 追加中文字体栈（衬线配青铜羊皮纸风），并在 web/js/format.js、ext/cityView/fmt.js、ext/advisors/core/fmt.js 完成人民币 ¥ 与 万/亿/万亿 紧凑格式化；
+5. 确认 web/js/render/snapshot.js 与 share.js 的分享快照含右下角南海诸岛附图框与 chnciv 品牌；更新 pipeline/package.py 打包根目录 chnciv.zip，生成 web/og-image.png（1200×630）与最新 sources.json；
+6. 新增 tests/test_cn_release.py（校验 15 份静态 JSON、来源交叉引用、chnciv.zip 结构与零美国品牌残留），运行 uv run python -m pipeline package、uv run python -m pipeline check 与 uv run python -m unittest discover -s tests，全部通过后更新 PROGRESS.md，汇报打包体积、测试结果与建议 commit 信息后停止。
 ```
 
 ---
