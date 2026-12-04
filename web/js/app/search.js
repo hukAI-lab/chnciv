@@ -2,7 +2,10 @@
 import { esc, popShort } from "../format.js";
 import { icon } from "../ui/icon.js";
 
-const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const norm = (s) => String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const joined = (s) => norm(s).replaceAll(" ", "");
+const searchKeys = (entry) => [entry.search?.pinyin, entry.search?.initials, ...(entry.search?.aliases || [])]
+  .filter(Boolean).map(joined);
 const MAX = 8;
 
 /**
@@ -14,27 +17,28 @@ export function initSearch(opts) {
   if (!input || !box) return { focus() {}, close() {}, get isOpen() { return false; } };
   // The full placeholder only fits the wide search box; narrower ones say just "Search".
   const narrow = matchMedia("(max-width: 1120px)");
-  const setPlaceholder = () => (input.placeholder = narrow.matches ? "Search" : "Search cities & states");
+  const setPlaceholder = () => (input.placeholder = narrow.matches ? "搜索地名" : "搜索城市、省份或拼音");
   setPlaceholder();
   narrow.addEventListener?.("change", setPlaceholder);
 
   const entries = [];
   for (const c of opts.cities || []) {
     entries.push({ kind: "city", city: c, name: c.name, n: norm(c.name), full: norm(c.full), pop: c.population || 0,
-      sub: c.full || "", label: c.name });
+      keys: searchKeys(c), sub: c.full === c.name ? "城市" : c.full || "", label: c.name });
   }
   (opts.states || []).forEach((s, index) => {
     if (!s) return;
     entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(s.abbr), abbr: (s.abbr || "").toLowerCase(),
-      pop: s.population || 0, sub: "State", label: s.name });
+      keys: searchKeys(s), pop: s.population || 0, sub: "省级行政区", label: s.name });
   });
 
   let results = [];
   let sel = -1;
 
-  function score(e, q) {
-    if (e.abbr && e.abbr === q) return 0;
-    if (e.n.startsWith(q)) return e.n === q ? 0 : 1;
+  function score(e, q, key) {
+    if (e.n === q) return 0;
+    if (e.abbr === q || e.keys.includes(key)) return 1;
+    if (e.n.startsWith(q) || e.keys.some((k) => k.startsWith(key))) return 2;
     if ((" " + e.n).includes(" " + q)) return 2;
     if ((" " + e.full).includes(" " + q)) return 3;
     if (e.n.includes(q)) return 4;
@@ -46,11 +50,12 @@ export function initSearch(opts) {
     q = norm(q);
     if (!q) return [];
     const out = [];
+    const key = joined(q);
     for (const e of entries) {
-      const s = score(e, q);
+      const s = score(e, q, key);
       if (s >= 0) out.push([s, e]);
     }
-    out.sort((a, b) => a[0] - b[0] || b[1].pop - a[1].pop);
+    out.sort((a, b) => a[0] - b[0] || Number(b[1].kind === "city") - Number(a[1].kind === "city") || b[1].pop - a[1].pop);
     return out.slice(0, MAX).map((x) => x[1]);
   }
 
@@ -64,7 +69,7 @@ export function initSearch(opts) {
 
   function render() {
     if (!results.length) {
-      box.innerHTML = input.value.trim() ? `<div class="sr-empty">No city or state matches “${esc(input.value.trim())}”</div>` : "";
+      box.innerHTML = input.value.trim() ? `<div class="sr-empty">未找到与“${esc(input.value.trim())}”匹配的城市或省份</div>` : "";
       box.hidden = !input.value.trim();
       input.setAttribute("aria-expanded", String(!box.hidden));
       input.removeAttribute("aria-activedescendant");
@@ -114,6 +119,7 @@ export function initSearch(opts) {
     }
   });
   input.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!results.length) return;

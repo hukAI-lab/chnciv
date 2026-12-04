@@ -8,16 +8,9 @@ export { compact, dollars, int, money, pct };
 
 export const signedPct = (g, d = 1) => (fin(g) ? `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(d)}%` : "–");
 
-// Counts to three significant figures (1.12M vs 1.11M rather than 1.1M twice).
+// Counts to three significant figures.
 export function count3(n) {
-  if (!fin(n)) return "–";
-  const a = Math.abs(n);
-  const sig = (d, unit) => (n / d).toFixed(a / d >= 100 ? 0 : a / d >= 10 ? 1 : 2) + unit;
-  if (a >= 1e12) return sig(1e12, "T");
-  if (a >= 1e9) return sig(1e9, "B");
-  if (a >= 1e6) return sig(1e6, "M");
-  if (a >= 1e4) return sig(1e3, "K");
-  return int(n);
+  return Math.abs(n) >= 1e4 ? compact(n, 3) : int(n);
 }
 
 export const mw = (v) => (fin(v) ? (Math.abs(v) >= 10000 ? `${(v / 1000).toFixed(v >= 1e5 ? 0 : 1)} GW` : `${int(v)} MW`) : "–");
@@ -28,14 +21,14 @@ export function fmtValue(format, v, unit) {
   if (!fin(v)) return "–";
   switch (format) {
     case "int": case "count": return Math.abs(v) >= 1e6 ? count3(v) : int(v);
-    case "usd": return Math.abs(v) >= 1e6 ? money(v) : dollars(v);
+    case "cny": case "usd": return Math.abs(v) >= 1e6 ? money(v) : dollars(v);
     case "money": return money(v);
     case "pct": return pct(v);
     case "signed": return signedPct(v);
     case "lq": return `×${v.toFixed(2)}`;
     case "ratio": return `×${v.toFixed(1)}`;
-    case "minutes": return `${v.toFixed(1)} min`;
-    case "years": return `${v.toFixed(1)} yrs`;
+    case "minutes": return `${v.toFixed(1)} 分钟`;
+    case "years": return `${v.toFixed(1)} 岁`;
     case "km2": return `${int(v)} km²`;
     case "mw": return mw(v);
     case "float": return Math.abs(v) >= 100 ? int(v) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
@@ -52,7 +45,7 @@ export function fmtCell(format, v, unit) {
   const a = Math.abs(v);
   switch (format) {
     case "int": case "count": return a >= 1e4 ? count3(v) : int(v);
-    case "usd": return a >= 1e4 ? `$${count3(v)}` : dollars(v);
+    case "cny": case "usd": return a >= 1e4 ? money(v) : dollars(v);
     case "money": return money(v);
     case "km2": return a >= 1e5 ? `${count3(v)} km²` : `${int(v)} km²`;
     case "float": return a >= 1e4 ? count3(v) : fmtValue(format, v, unit);
@@ -64,7 +57,7 @@ export function fmtCell(format, v, unit) {
 export function fmtShort(format, v) {
   if (!fin(v)) return "–";
   switch (format) {
-    case "usd": case "money": return money(v);
+    case "cny": case "usd": case "money": return money(v);
     case "pct": return `${+(v * 100).toFixed(Math.abs(v) < 0.1 && v !== 0 ? 1 : 0)}%`;
     case "signed": return `${v > 0 ? "+" : v < 0 ? "−" : ""}${+Math.abs(v * 100).toFixed(1)}%`;
     case "lq": case "ratio": return `×${+v.toFixed(1)}`;
@@ -77,13 +70,13 @@ export function fmtShort(format, v) {
 /** Parse "1.5M", "250k", "12%", "$80K", "-3%" into a number in the field's units (pct → fraction). */
 export function parseNum(text, format) {
   if (text == null) return null;
-  let s = String(text).trim().replace(/[,$\s]/g, "").replace(/^−/, "-");
+  let s = String(text).normalize("NFKC").trim().replace(/[,¥$\s]/g, "").replace(/^−/, "-");
   if (!s) return null;
   let isPct = false;
   if (s.endsWith("%")) { isPct = true; s = s.slice(0, -1); }
-  const m = /^(-?\d*\.?\d+)([kmbt]?)$/i.exec(s);
+  const m = /^(-?\d*\.?\d+)(万亿|亿|万|[kmbt]?)$/i.exec(s);
   if (!m) return null;
-  let v = parseFloat(m[1]) * ({ "": 1, k: 1e3, m: 1e6, b: 1e9, t: 1e12 })[m[2].toLowerCase()];
+  let v = parseFloat(m[1]) * ({ "": 1, 万: 1e4, 亿: 1e8, 万亿: 1e12, k: 1e3, m: 1e6, b: 1e9, t: 1e12 })[m[2].toLowerCase()];
   if ((format === "pct" || format === "signed") && (isPct || Math.abs(v) > 1)) v /= 100;
   return v;
 }

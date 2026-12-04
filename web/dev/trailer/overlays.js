@@ -413,7 +413,7 @@ export function cityPanel(ctx, W, H, P, alpha, slide, tt) {
   ctx.font = `600 24px ${SANS}`;
   spacing(ctx, 4);
   ctx.fillStyle = GOLD_HI;
-  ctx.fillText("CITIZENS · WORKFORCE", px, cy);
+  ctx.fillText("市民 · 就业", px, cy);
   if (P.highlight) {
     cy += 42;
     ctx.font = `600 30px ${SANS}`;

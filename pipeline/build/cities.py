@@ -170,7 +170,8 @@ def add_ranks(cities: list[dict]) -> None:
 
 def build() -> None:
     w = load_interim("_world")
-    econ, living = load_interim("cn_economy"), load_interim("cn_culture")["living"]
+    econ, culture = load_interim("cn_economy"), load_interim("cn_culture")
+    living, search = culture["living"], culture["search"]
     abbrs = {s["fips"]: s["abbr"] for s in load_interim("cn_boundaries")["states"]}
     grid, proj = HexGrid(**w["grid"]), MapProjection(**w["projection"])
     fps = footprints(w, {k: v["counties"] for k, v in econ["cities"].items()})
@@ -179,6 +180,7 @@ def build() -> None:
         x, y = proj(seat["lon"], seat["lat"])
         cities.append({**area_profile(econ, living, "city", code), "id": code,
                        "name": seat["city_name"], "full": seat["city_name"], "states": [abbrs[code[:2]]],
+                       "search": search[code],
                        "metro": True, "capital": code == "110000", "seat_type": seat["seat_type"],
                        "counties": sorted(seat["counties"]), "x": round(x, 3), "y": round(y, 3)})
     cities.sort(key=lambda c: -c["population"])

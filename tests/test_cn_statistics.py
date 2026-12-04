@@ -125,9 +125,10 @@ class ChineseStatisticsTest(unittest.TestCase):
                 self.assertIn(d["evidence"]["unit"], {"national_heritage_fortress", "public_historic_site"})
                 self.assertIsNone(d["emp"])
 
-    def test_catalog_retains_the_nine_nonhazard_phase2_inputs(self):
+    def test_catalog_retains_phase2_inputs_and_search_aliases(self):
         paths = {f["file"].removeprefix("data/raw_cn/") for s in read("sources") for f in s["files"]
                  if s["id"] in {"cn_census", "cn_economy", "cn_culture"}}
         self.assertEqual(paths, {"census7/counties.csv", "census7/citizen_groups.csv", "econ/areas.csv",
                                  "econ/city_members.csv", "econ/employment.csv", "econ/population_series.csv",
-                                 "culture/county_culture.csv", "culture/living.csv", "culture/district_evidence.csv"})
+                                 "culture/county_culture.csv", "culture/living.csv", "culture/district_evidence.csv",
+                                 "culture/search_aliases.csv"})

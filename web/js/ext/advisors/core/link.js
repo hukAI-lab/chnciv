@@ -129,7 +129,7 @@ export function createLinker(app) {
       ctx.stroke();
       ctx.fill();
       ctx.restore();
-      label(ctx, `${t.label} (off screen)`, ax, ay + (cy > ay ? -18 : 18), area);
+      label(ctx, `${t.label}（视口外）`, ax, ay + (cy > ay ? -18 : 18), area);
     }
     ctx.restore();
   }
@@ -169,7 +169,7 @@ export function createLinker(app) {
     },
     /** Run fn with hovers that come from the map itself (no beacon: the pointer is already there). */
     fromMap(fn) { quiet++; try { return fn(); } finally { quiet--; } },
-    /** Fly to the standing highlight (the "Frame on map" buttons). */
+    /** Fly to the standing highlight (the "定位选区" buttons). */
     frame: frameBase,
     get current() { return hov || base; },
     get baseValue() { return base; },

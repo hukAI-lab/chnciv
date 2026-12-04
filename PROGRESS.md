@@ -3,8 +3,8 @@
 > 每次完成一个 Phase 并通过 `pipeline check` + 视觉验收后，立刻在此打勾并执行 `git commit`，然后开启全新的 Codex 会话推进下一阶段。
 
 ## 当前状态
-- **活跃阶段**：`Phase 4（Phase 1–3 全部 15 份数据已全量验收并提交 → 准备启动 Codex Session 4 全站中文精修、9 顾问本土化与发布打包）`
-- **基线 Commit**：Phase 1（`6b00e06`）+ 三级提示（`77c2b29`）+ Phase 2（`e9148eb`）+ Phase 3（六专题图层全量验收）已提交；全部 15 份 `web/data/*.json` 均已就位且首帧零 404。
+- **活跃阶段**：全部 Phase 0–4 已完成、全量验收并发布打包（`chnciv` 1.0 收官版）。
+- **基线 Commit**：Phase 1（`6b00e06`）+ 三级提示（`77c2b29`）+ Phase 2（`e9148eb`）+ Phase 3（`4c5be07`）+ Phase 4（全站汉化、顾问、排版与发布打包）均已验收提交；全部 15 份 `web/data/*.json` 就位且 `chnciv.zip` 可复现打包。
 
 ---
 
@@ -15,7 +15,7 @@
 - [x] `data/raw_cn/natural_earth/`：Natural Earth `v5.1.2` 1:50m 邻国陆地 + 1:10m/1:50m 江河与湖泊 GeoJSON
 - [x] `data/raw_cn/census7/`：七普分县汇总 CSV（2,875 县，含港澳 2021 普查与台湾，人口覆盖 99.76%）+ 市民构成 CSV（337 地区，7,414 行，见 `MANIFEST_PHASE2.md`）
 - [x] `data/raw_cn/econ/`：339 主城市 100% 真实 GDP + 34 省与 36 城 2024 可支配收入、人口时序（928 行）、GB/T 4754 二十门类就业（61,381 行）、市县归属表（2,843 行）
-- [x] `data/raw_cn/culture/`：《中国语言地图集》13 类分县方言区（2,875 县）+ 5,811 处国保 + 3,465 项国遗、`living.csv`（81 行 2024 NBS/CAUPD）、`district_evidence.csv`（159 行）
+- [x] `data/raw_cn/culture/`：《中国语言地图集》13 类分县方言区（2,875 县）+ 5,811 处国保 + 3,465 项国遗、`living.csv`（81 行 2024 NBS/CAUPD）、`district_evidence.csv`（159 行）、`search_aliases.csv`（373 条省市地名检索记录）
 - [x] `data/raw_cn/energy/`：WRI GPPD v1.3.0 + 2024 投产核电/水电/抽蓄/储能/风光大基地（4,259 座电厂）+ 140 处大型矿区与主力油气田（完整覆盖 21/21 类资源，见 `MANIFEST_PHASE3.md`）
 - [x] `data/raw_cn/transport/`：裁切版 NE 10m 路网 + 八纵八横高铁与高原干线（`roads.geojson` 3,534 段、`rail.geojson` 567 段）、40 大港口、108 民航机场（CAAC 2024）、34 省级物流区与 50 条跨省大动脉货运廊道
 - [x] `data/raw_cn/history/`：55 座中国奇观（15+5+20+15）+ 20 保护区多边形 + 176 处公开历代雄关/险关/海防古炮台/丝路边城/古战场/古都 + 12 条历史防线走廊 + 34 省历史名城与国保汇总
@@ -61,13 +61,13 @@
 - [x] `git commit -m "feat(phase3): resources, HSR infrastructure, wonders, trade, hazards and historic passes"`
 
 ### Phase 4：全站中文精修、9 位顾问本土化、年鉴与发布打包
-- [ ] 全站 UI、标题、搜索（中文+拼音简称）、Tooltip、快捷键帮助、年鉴（Almanac）中文化
-- [ ] 9 位顾问 + Explorer 完整中文化（重点改造 `views/military.js` → 兵要与雄关、`views/culture.js` → 方言文化圈）
-- [ ] 中文字体栈（衬线标题配青铜铭牌）与 `¥` / `万` / `亿` 紧凑格式化落地
-- [ ] `snapshot.js` 分享图含南海附图框与 `chnciv` 标识；重新生成 `sources.json` 与 `og-image.png`
-- [ ] 更新 `pipeline/package.py` 支持打包 `chnciv.zip`
-- [ ] 终验：`pipeline check` 零 FAIL + `unittest` 全绿 + `/dev/art.html` 与桌面/移动端视觉验收
-- [ ] `git commit -m "feat(phase4): full Chinese localization, advisors, typography and release packaging"`
+- [x] 全站 UI、标题、搜索（中文+拼音简称）、Tooltip、快捷键帮助、年鉴（Almanac）中文化
+- [x] 9 位顾问 + Explorer 完整中文化（重点改造 `views/military.js` → 兵要与雄关、`views/culture.js` → 方言文化圈）
+- [x] 中文字体栈（衬线标题配青铜铭牌）与 `¥` / `万` / `亿` 紧凑格式化落地
+- [x] `snapshot.js` 分享图含南海附图框与 `chnciv` 标识；重新生成 `sources.json` 与 `og-image.png`
+- [x] 更新 `pipeline/package.py` 支持打包 `chnciv.zip`
+- [x] 终验：`pipeline check` 43 PASS / 0 WARN / 0 FAIL，`unittest` 175 项全绿，主站和 `/dev/art.html` 通过桌面与移动视口检查
+- [x] `git commit -m "feat(phase4): full Chinese localization, advisors, typography and release packaging"`
 
 ---
 
@@ -101,3 +101,12 @@
 - 实测 UTF-8 字节数：`resources.json` 222,267，`infrastructure.json` 217,304，`wonders.json` 28,097，`trade.json` 42,539，`military.json` 97,115，`disasters.json` 441,254，`states.json` 53,457，`counties.json` 831,772，`lenses.json` 1,536,871，`districts.json` 751,107，`sources.json` 13,548。
 - `uv run python -m pipeline check` 43 PASS / 0 WARN / 0 FAIL，`uv run python -m unittest discover -s tests` 170 项全绿。浏览器逐项操作六个地图图层开关、资源开关和灾害滤镜，抽检交通线、历史防线底纹、遗迹及货运弧线，控制台 0 错误。复用原有绘制代码，地图数据适配和专题提示采用本地口径。冻结美术、Phase 4 界面汉化及 `uv.lock` 无变更。
 - **Architect 视觉验收与精修（已通过）**：① 优化 `trade.py` 省级物流区锚点排序为 GDP 优先（其次常住人口），使新疆锚定乌鲁木齐（替代喀什）、山东锚定青岛（替代临沂）、内蒙古锚定鄂尔多斯、辽宁锚定大连，40 条贸易弧线更贴合经济大动脉（`trade.json` 42,722 字节）；② 精修 `web/js/ext/layers/tips.js` 专题悬浮提示：货运走廊与港口以 `¥1.12万亿 · 1.38亿吨` 紧凑中文单位展示（替代 13 位原始整型），奇观地标建成年份与高校预算分别以 `公元 366 年建 · 1987 年列入名录` / `年度预算 ¥385.7亿` 清晰呈现。重建并终验 `pipeline check` 43 PASS / 0 WARN / 0 FAIL、`unittest` 170 项全绿，1440×900 浏览器实拍全部 15 份 JSON HTTP 200、0 JS 报错。
+
+### Phase 4（2026-12-04）
+
+- 保留 15 份静态 JSON。`cities.json` 和 `states.json` 增加来自本地校订表的 339 城、34 省级行政区别名。`sources.json` 记录 11 个来源、35 个文件。浏览器验证北京／bj／beijing／京、厦门／xm、重庆／cq、香港／hk；在搜索框按 Enter 可打开对应城市。
+- 兵要与雄关顾问展示 6 类、176 处公开遗迹、12 条历史防线和省级名录。文化顾问联动 13 类方言文化圈，列出 55 座奇观及 2000–2025 年 1,149 起自然灾害。Explorer 按中国字段口径展示城乡收入比、外来流动人口、少数民族构成和历史古迹。
+- 桌面 1440×900、移动 390×844 实测主页、城市视图、九顾问、Explorer、帮助与年鉴。检查地图图层菜单、遗迹筛选定位、手机小地图、分享下载、美术画廊与宣传片预览。控制台 0 报错、HTTP 0 失败。经可视检查，下载图及 1200×630 OG 图均有右下角南海诸岛附图与 chnciv 品牌。
+- `uv run python -m pipeline package` 生成约 10.41 MB 的 `chnciv.zip`，内含 92 个站点文件与约 7.89 MB 的嵌套源码包。浏览器分享水印采用当前访问地址；正式部署地址通过打包环境变量 `CHNCIV_SITE_URL` 写入社交元数据。
+- `uv run python -m pipeline check` 实测 43 PASS / 0 WARN / 0 FAIL。`uv run python -m unittest discover -s tests` 实测 175 项全绿，新增发布专项 5 项。冻结绘图模块、CSS 配色和核心布局通过差异核对。
+- **Architect 终验与精修（已通过）**：① 复核视觉冻结区 100% 零越界、Python 纯标准库无第三方依赖、`web/og-image.png`（1200×630）与 1600×900 分享图均含清晰南海诸岛附图与 `中华 · chnciv` 标识；② 实机浏览器全链路抽检（桌面 1440×900、移动 390×844、拼音简称搜索、城市视图、兵要与雄关/文化/经济/人口/能源/商贸/探索者顾问、年鉴、帮助、分享下载、`/dev/art.html`）全程 0 JS 报错、全部 15 份 JSON HTTP 200；③ 修复实测发现的 5 处细节残余英文与格式：`web/js/ui/infoPanel.js`（`since`→年份区间）、`web/js/ext/cityView/citizens.js`（汉化 ACS 脚注为七普口径）、`web/js/ext/cityView/screen.js`（清理 `Population`/`Member counties`/`of`/`Yields`/`个入图地点s` 五处残余）、`web/js/ext/advisors/views/culture.js`（为 4 座地标指标补全 `km`/`m`/`MW` 单位）、`web/js/ext/advisors/views/explorer.js`（`"250K+"`→`"25 万人以上"`）；④ 重新执行 `pipeline package`、`pipeline check`（43 PASS / 0 WARN / 0 FAIL）与 `unittest`（175 项全绿），全部通过并提交收官。

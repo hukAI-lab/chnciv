@@ -1,27 +1,24 @@
-export function compact(n) {
-  if (n == null || Number.isNaN(n)) return "–";
+export function compact(n, digits = 4) {
+  if (!Number.isFinite(n)) return "–";
   const a = Math.abs(n);
-  if (a >= 1e12) return (n / 1e12).toFixed(a >= 1e13 ? 1 : 2) + "T";
-  if (a >= 1e9) return (n / 1e9).toFixed(a >= 1e11 ? 0 : 1) + "B";
-  if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e8 ? 0 : 1) + "M";
-  if (a >= 1e3) return (n / 1e3).toFixed(a >= 1e5 ? 0 : 1).replace(/\.0$/, "") + "K";
-  return String(Math.round(n));
+  const rounded = +a.toPrecision(digits);
+  const display = rounded >= 1e4 ? rounded : Math.round(a);
+  const [divisor, unit] = display >= 1e12 ? [1e12, "万亿"]
+    : display >= 1e8 ? [1e8, "亿"]
+      : display >= 1e4 ? [1e4, "万"] : [1, ""];
+  return (n < 0 && display ? "−" : "") + +(display / divisor).toFixed(3) + unit;
 }
 
-export const money = (n) => (n == null ? "–" : "$" + compact(n));
-export const dollars = (n) => (n == null ? "–" : "$" + Math.round(n).toLocaleString("en-US"));
+export const money = (n) => (Number.isFinite(n) ? (n < 0 ? "−" : "") + "¥" + compact(Math.abs(n), 3) : "–");
+export const dollars = (n) => (Number.isFinite(n) ? (n < 0 ? "−" : "") + "¥" + int(Math.abs(n)) : "–");
 export const int = (n) => (n == null ? "–" : Math.round(n).toLocaleString("en-US"));
 export const pct = (x, d = 1) => (x == null ? "–" : (x * 100).toFixed(d) + "%");
 
 export function yieldValue(y, v) {
-  return y.unit === "usd" ? money(v) : compact(v);
+  return y.unit === "cny" || y.unit === "usd" ? money(v) : compact(v);
 }
 
-export function popShort(n) {
-  if (n >= 1e7) return Math.round(n / 1e6) + "M";
-  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
-  return Math.round(n / 1e3) + "K";
-}
+export const popShort = (n) => compact(n);
 
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

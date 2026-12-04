@@ -49,6 +49,7 @@ export function layerActive(l, Rpx) {
   }
 }
 
+const CN_LABEL_FONT = LABEL_FONT.replace(/, serif$/, ', "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif');
 const failedLayers = new WeakSet();
 /** Log a layer's first failure (per layer object) and carry on; the rest of the map still draws. */
 export function layerError(l, what, err) {
@@ -495,7 +496,7 @@ function drawResources(ctx, vp, w, r0, r1, c0, c1, Rpx, filterSpec = null) {
     ctx.globalAlpha = 1;
   }
 
-  ctx.font = "700 9px -apple-system, system-ui, sans-serif";
+  ctx.font = "700 9px -apple-system, system-ui, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans SC\", sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const [[sx, sy, size], n] of extras) {
@@ -621,7 +622,7 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(lbl.angle);
-    const fontFamily = han ? `${LABEL_FONT}, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", SimSun, serif` : LABEL_FONT;
+    const fontFamily = han ? CN_LABEL_FONT : LABEL_FONT;
     ctx.font = `${abbr ? "bold " : ""}${px.toFixed(1)}px ${fontFamily}`;
     ctx.lineWidth = Math.max(abbr ? 2.5 : 1.8, px * 0.085);
     ctx.strokeStyle = `rgba(22,16,9,${(abbr ? 0.68 : 0.56) * a})`;
@@ -673,7 +674,7 @@ export function isAnimating(state) {
 
 // Selected state (dim the rest, glowing marching border), hover outline and the selected city's ring.
 // ctx is in world transform. `now` (ms) drives the animation; it defaults to performance.now().
-export function drawOverlay(ctx, cam, w, state, now = performance.now()) {
+export function drawOverlay(ctx, cam, w, state, now = performance.now(), opts = {}) {
   const { grid } = w;
   const s = cam.scale;
   const si = state.selectedState != null ? stateIndex(w, state.selectedState) : -1;
@@ -698,7 +699,7 @@ export function drawOverlay(ctx, cam, w, state, now = performance.now()) {
     ctx.lineWidth = 2 / s;
     ctx.stroke();
   }
-  if (w.raw.inset_scs) drawScsInset(ctx, cam, w.raw.inset_scs);
+  if (w.raw.inset_scs && opts.inset !== false) drawScsInset(ctx, cam, w.raw.inset_scs);
 }
 
 const observedInsetApps = new WeakSet();
@@ -758,7 +759,7 @@ export function drawScsInset(ctx, cam, inset) {
   ctx.stroke();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = '600 12px "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", SimSun, serif';
+  ctx.font = '600 12px "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif';
   ctx.fillStyle = "rgba(0,0,0,0.65)";
   ctx.fillText("南海诸岛", w / 2, 16);
   ctx.fillStyle = "#ecd08e";
@@ -791,7 +792,7 @@ export function drawScsInset(ctx, cam, inset) {
       ctx.stroke();
     }
   }
-  ctx.font = '10px "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", SimSun, serif';
+  ctx.font = '10px "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif';
   ctx.lineJoin = "round";
   for (const {id, name, point} of inset.labels) {
     const px = ox + point[0] * scale, py = 26 + point[1] * scale;

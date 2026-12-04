@@ -1,4 +1,4 @@
-// City View "Citizens" rows: the metro's people as rows of small figures (citizens.json, ACS 1-year).
+// City View "市民" rows: the metro's people as rows of small figures (citizens.json, ACS 1-year).
 //
 //   citizensHtml(m, data) → HTML      the rows (placeholders for the figure canvases)
 //   mountCitizens(host, m, data)       paints the figures and wires the hover / focus read-out
@@ -12,65 +12,14 @@ import { compact } from "./fmt.js";
 import { CATEGORY_COLOR, figureCanvas, loadPainter } from "./figures.js";
 
 const ROWS = [
-  { id: "workforce", title: "Workforce", sub: "by occupation", noun: ["worker", "workers"], n: null },
-  { id: "age", title: "Generations", sub: "by age", noun: ["resident", "residents"], n: null },
-  { id: "commute", title: "Commute", sub: "how workers get to work", noun: ["worker", "workers"], n: null },
-  { id: "education", title: "Education", sub: "adults 25 and over", noun: ["adult", "adults 25+"], n: 10 },
-  { id: "nativity", title: "Origins", sub: "where residents were born", noun: ["resident", "residents"], n: 10 },
+  { id: "workforce", title: "就业", sub: "按职业", n: null },
+  { id: "age", title: "年龄", sub: "按年龄段", n: null },
+  { id: "commute", title: "通勤", sub: "通勤方式", n: null },
+  { id: "education", title: "教育", sub: "25 岁及以上", n: 10 },
+  { id: "nativity", title: "人口来源", sub: "户籍与流入地", n: 10 },
 ];
 
 // [singular verb phrase, plural verb phrase] per category, for "1 in 7 workers in X is …" / "7 in 10 … are …".
-const PHRASE = {
-  workforce: {
-    executive: ["is an executive or manager", "are executives or managers"],
-    engineer: ["is an engineer, coder or scientist", "are engineers, coders or scientists"],
-    scholar: ["is a teacher, lawyer, artist or media worker", "are teachers, lawyers, artists or media workers"],
-    healer: ["works in health care", "work in health care"],
-    service: ["works in food, cleaning, care or protective service", "work in food, cleaning, care or protective service"],
-    clerk: ["works in sales or an office", "work in sales or offices"],
-    farmer: ["farms, fishes or works in forestry", "farm, fish or work in forestry"],
-    builder: ["builds, installs or repairs", "build, install or repair"],
-    maker: ["works in a factory, transport or a warehouse", "work in factories, transport or warehouses"],
-  },
-  age: {
-    child: ["is a child (under 18)", "are children (under 18)"],
-    young: ["is a young adult (18–34)", "are young adults (18–34)"],
-    midlife: ["is middle-aged (35–64)", "are middle-aged (35–64)"],
-    elder: ["is 65 or older", "are 65 or older"],
-  },
-  commute: {
-    drove_alone: ["drives to work alone", "drive to work alone"],
-    carpool: ["carpools to work", "carpool to work"],
-    transit: ["takes public transit to work", "take public transit to work"],
-    walk: ["walks to work", "walk to work"],
-    other: ["bikes or takes a taxi, motorcycle or other way to work", "bike or take a taxi, motorcycle or other way to work"],
-    home: ["works from home", "work from home"],
-  },
-  education: {
-    less_than_hs: ["has no high-school diploma", "have no high-school diploma"],
-    high_school: ["finished high school (or a GED) but no college", "finished high school (or a GED) but no college"],
-    some_college: ["has some college or an associate's degree", "have some college or an associate's degree"],
-    bachelors: ["has a bachelor's degree (and no higher)", "have a bachelor's degree (and no higher)"],
-    graduate: ["has a master's, professional degree or doctorate", "have a master's, professional degree or doctorate"],
-  },
-  nativity: {
-    born_in_state: ["was born in the state they live in", "were born in the state they live in"],
-    other_state: ["was born in another U.S. state", "were born in another U.S. state"],
-    native_abroad: ["was born a U.S. citizen abroad or in a U.S. territory", "were born U.S. citizens abroad or in U.S. territories"],
-    foreign_born: ["was born in another country", "were born in another country"],
-  },
-};
-
-// Short legend labels (the file's labels are long).
-const SHORT = {
-  workforce: { executive: "Executives", engineer: "Engineers", scholar: "Teachers & arts", healer: "Health", service: "Service",
-    clerk: "Sales & office", farmer: "Farm", builder: "Builders", maker: "Makers & movers" },
-  age: { child: "Under 18", young: "18–34", midlife: "35–64", elder: "65+" },
-  commute: { drove_alone: "Drive alone", carpool: "Carpool", transit: "Transit", walk: "Walk", other: "Bike & other", home: "From home" },
-  education: { less_than_hs: "No diploma", high_school: "High school", some_college: "Some college", bachelors: "Bachelor's", graduate: "Graduate" },
-  nativity: { born_in_state: "This state", other_state: "Other state", native_abroad: "U.S. citizen abroad", foreign_born: "Other country" },
-};
-
 /** Largest-remainder rounding of counts into n figures (the pipeline's method, for rows without figures). */
 export function largestRemainder(counts, keys, n) {
   const tot = keys.reduce((a, k) => a + (counts[k] || 0), 0);
@@ -85,24 +34,20 @@ export function largestRemainder(counts, keys, n) {
 
 /** "1 in 7", "3 in 10", "fewer than 1 in 1,000". */
 export function oneIn(share) {
-  if (share == null || !Number.isFinite(share)) return null;
-  if (share <= 0) return { text: "none", plural: true };
-  if (share < 0.001) return { text: "fewer than 1 in 1,000", plural: false };
+  if (!Number.isFinite(share)) return null;
+  if (share <= 0) return { text: "0 人", plural: true };
+  if (share < 0.001) return { text: "每千人不足 1 人", plural: false };
   if (share >= 0.3) {
     const k = Math.round(share * 10);
-    return k >= 10 ? { text: "nearly all", plural: true } : { text: `${k} in 10`, plural: k !== 1 };
+    return k >= 10 ? { text: "几乎全部", plural: true } : { text: `每 10 人中有 ${k} 人`, plural: k !== 1 };
   }
-  const n = Math.round(1 / share);
-  return { text: `1 in ${int(n)}`, plural: false };
+  return { text: `每 ${int(Math.round(1 / share))} 人中有 1 人`, plural: false };
 }
 
-function sentence(rowId, key, share, natShare, cityName, noun) {
-  const a = oneIn(share);
-  if (!a) return "";
-  const ph = PHRASE[rowId]?.[key] || ["is in this group", "are in this group"];
-  const us = oneIn(natShare);
-  const lead = a.text.charAt(0).toUpperCase() + a.text.slice(1);
-  return `${lead} ${noun[1]} in ${cityName} ${a.plural ? ph[1] : ph[0]}${us ? ` (US: ${us.text})` : ""}`;
+function sentence(label, share, natShare, cityName) {
+  const local = oneIn(share), national = oneIn(natShare);
+  if (!local) return "";
+  return `${cityName} · ${label}：${local.text}${national ? `（全国：${national.text}）` : ""}`;
 }
 
 function rowModel(rowDef, row, nat, groups, figuresN) {
@@ -123,11 +68,11 @@ function specMap(city) {
 /** The Citizens rows. data = citizens.json (or null / undefined while loading). */
 export function citizensHtml(m, data) {
   const c = m.city;
-  if (data === undefined) return `<p class="muted cv-note">Loading the citizen mix…</p>`;
-  if (!data || !data.cities) return `<p class="muted cv-note">The citizen mix is not available.</p>`;
+  if (data === undefined) return `<p class="muted cv-note">正在加载市民构成…</p>`;
+  if (!data || !data.cities) return `<p class="muted cv-note">暂无市民构成数据。</p>`;
   const row0 = data.cities[c.id];
   if (!row0) {
-    return `<p class="muted cv-note">Census published none of the citizen tables for ${esc(c.name)} in the ${esc(data.vintage || "ACS 1-year")} release (it leaves out small areas), so there are no citizen figures here.</p>`;
+    return `<p class="muted cv-note">${esc(c.name)}暂无可用市民构成数据。</p>`;
   }
   const nat = data.national || {};
   const groups = data.groups || {};
@@ -139,23 +84,23 @@ export function citizensHtml(m, data) {
   const ba = row0.education?.bachelors_plus, usBa = nat.education?.bachelors_plus;
   const fb = row0.nativity?.foreign_born ?? row0.nativity?.shares?.foreign_born;
   const usFb = nat.nativity?.foreign_born ?? nat.nativity?.shares?.foreign_born;
-  const chip = (v, us, fmt, lbl, tip) => (v == null ? "" : `<div class="cv-cz-chip" title="${esc(tip)}"><b>${fmt(v)}</b><span>${esc(lbl)}</span>${us != null ? `<small>US ${fmt(us)}</small>` : ""}</div>`);
+  const chip = (v, us, fmt, lbl, tip) => (v == null ? "" : `<div class="cv-cz-chip" title="${esc(tip)}"><b>${fmt(v)}</b><span>${esc(lbl)}</span>${us != null ? `<small>全国 ${fmt(us)}</small>` : ""}</div>`);
   const top = (row0.specialists || []).find((s) => s.ratio >= (data.rule?.specialist_high ?? 1.5));
   const topRow = ROWS.find((r) => r.id === top?.row);
   const great = top && topRow ? `<div class="cv-great" style="--fc:${esc(CATEGORY_COLOR[top.row]?.[top.key] || "#c9a45c")}">
       <span class="cv-great-fig" data-great="${esc(top.row)}|${esc(top.key)}" aria-hidden="true"></span>
-      <div><small>Standout citizens</small><b>${esc(label[top.row]?.[top.key] || top.key)}</b>
-      <span>${pct(top.share, 1)} of ${esc(topRow.noun[1])} here, ${pct(top.national, 1)} nationally: ${top.ratio.toFixed(1)}× the U.S. share.</span></div></div>` : "";
+      <div><small>代表性人群</small><b>${esc(label[top.row]?.[top.key] || top.key)}</b>
+      <span>本地 ${pct(top.share, 1)}，全国 ${pct(top.national, 1)}，相当于全国的 ${top.ratio.toFixed(1)} 倍。</span></div></div>` : "";
 
   const rows = ROWS.map((rd) => {
     const row = row0[rd.id];
     const head = `<div class="cv-cz-h"><b>${esc(rd.title)}</b><span>${esc(rd.sub)}</span></div>`;
     if (!row) {
       return `<div class="cv-cz-row missing" data-row="${rd.id}">${head}
-        <p class="muted cv-note">Census did not publish this table for ${esc(c.name)} in the ${esc(data.vintage || "ACS 1-year")} release, so this row is left out.</p></div>`;
+        <p class="muted cv-note">${esc(c.name)}暂无该项数据。</p></div>`;
     }
     const { keys, n, figs, natFigs } = rowModel(rd, row, nat[rd.id], groups, data.figures || {});
-    if (!figs) return `<div class="cv-cz-row missing" data-row="${rd.id}">${head}<p class="muted cv-note">No counts for this row.</p></div>`;
+    if (!figs) return `<div class="cv-cz-row missing" data-row="${rd.id}">${head}<p class="muted cv-note">暂无可绘制数据。</p></div>`;
     const per = row.total / n;
     const cells = [];
     for (const k of keys) {
@@ -171,18 +116,18 @@ export function citizensHtml(m, data) {
     const legend = keys.map((k) => {
       const sh = row.shares?.[k], us = nat[rd.id]?.shares?.[k];
       const sp = specs.get(`${rd.id}|${k}`);
-      const chev = sp ? `<em class="${sp.ratio >= 1 ? "up" : "down"}" title="${sp.ratio.toFixed(1)}× the U.S. share">${sp.ratio >= 1 ? "▲" : "▼"}</em>` : "";
-      return `<span class="cv-cz-k${figs[k] ? "" : " zero"}" data-k="${esc(k)}" title="${esc(label[rd.id]?.[k] || k)}: ${sh != null ? pct(sh, 1) : "–"}${us != null ? ` (US ${pct(us, 1)})` : ""}${figs[k] ? "" : ". Rounds to no figure."}"><i style="background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}"></i>${esc(SHORT[rd.id]?.[k] || k)} <small>${sh != null ? pct(sh, 0) : "–"}</small>${chev}</span>`;
+      const chev = sp ? `<em class="${sp.ratio >= 1 ? "up" : "down"}" title="${sp.ratio.toFixed(1)} 倍于全国占比">${sp.ratio >= 1 ? "▲" : "▼"}</em>` : "";
+      return `<span class="cv-cz-k${figs[k] ? "" : " zero"}" data-k="${esc(k)}" title="${esc(label[rd.id]?.[k] || k)}: ${sh != null ? pct(sh, 1) : "–"}${us != null ? ` （全国 ${pct(us, 1)})` : ""}${figs[k] ? "" : ". 取整后无对应小人。"}"><i style="background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}"></i>${esc(label[rd.id]?.[k] || k)} <small>${sh != null ? pct(sh, 0) : "–"}</small>${chev}</span>`;
     }).join("");
     // U.S. comparison bar (shares), aligned with the figures' order.
-    const usBar = nat[rd.id]?.shares ? `<div class="cv-cz-us" title="U.S. mix, same order"><span>US</span><div>${keys.map((k) => {
+    const usBar = nat[rd.id]?.shares ? `<div class="cv-cz-us" title="全国构成（顺序一致）"><span>全国</span><div>${keys.map((k) => {
       const s = nat[rd.id].shares[k] || 0;
-      return s > 0 ? `<i style="flex:${s};background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}" title="${esc(SHORT[rd.id]?.[k] || k)}: ${pct(s, 1)} in the U.S."></i>` : "";
+      return s > 0 ? `<i style="flex:${s};background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}" title="${esc(label[rd.id]?.[k] || k)}: ${pct(s, 1)}（全国）"></i>` : "";
     }).join("")}</div></div>` : "";
-    const cap = `Each figure ≈ ${compact(per)} ${rd.noun[1]} · ${compact(row.total)} in all${rd.n && !row.figures ? " · rounded here" : ""}`;
-    const extra = rd.id === "age" && med != null ? ` · median age ${med.toFixed(1)}${usMed != null ? ` (US ${usMed.toFixed(1)})` : ""}` : "";
+    const cap = `每个小人约代表 ${compact(per)} 人 · 共 ${compact(row.total)} 人`;
+    const extra = rd.id === "age" && med != null ? ` · 年龄中位数 ${med.toFixed(1)}${usMed != null ? ` （全国 ${usMed.toFixed(1)})` : ""}` : "";
     return `<div class="cv-cz-row" data-row="${rd.id}" style="--n:${n}">${head}
-      <div class="cv-figs" role="group" aria-label="${esc(rd.title)}: ${keys.filter((k) => figs[k]).map((k) => `${figs[k]} of ${n} ${SHORT[rd.id]?.[k] || k}`).join(", ")}">${cells.join("")}</div>
+      <div class="cv-figs" role="group" aria-label="${esc(rd.title)}: ${keys.filter((k) => figs[k]).map((k) => `${label[rd.id]?.[k] || k} ${figs[k]}/${n}`).join(", ")}">${cells.join("")}</div>
       ${usBar}
       <div class="cv-cz-out" aria-live="polite" data-default="${esc(cap + extra)}">${esc(cap + extra)}</div>
       <div class="cv-cz-legend">${legend}</div>
@@ -190,17 +135,17 @@ export function citizensHtml(m, data) {
   }).join("");
 
   const unreliable = row0.reliable === false
-    ? `<p class="cv-warn">Micropolitan area: the 1-year survey's margins of error are large here, so read these figures as rough.</p>` : "";
+    ? `<p class="cv-warn">本市数据仅供估算。</p>` : "";
   return `
     <div class="cv-cz-top">
-      ${chip(med, usMed, (v) => v.toFixed(1), "median age", "Median age (ACS B01002)")}
-      ${chip(ba, usBa, (v) => pct(v, 0), "have a degree", "Adults 25+ with a bachelor's degree or higher (ACS C15003)")}
-      ${chip(fb, usFb, (v) => pct(v, 0), "born abroad", "Residents born in another country (ACS B05002)")}
+      ${chip(med, usMed, (v) => v.toFixed(1), "年龄中位数", "常住人口年龄中位数")}
+      ${chip(ba, usBa, (v) => pct(v, 0), "本科及以上", "本科及以上教育占比")}
+      ${chip(fb, usFb, (v) => pct(v, 0), "省外流入", "省外流入人口占比")}
     </div>
     ${great}
     ${unreliable}
     <div class="cv-cz${row0.reliable === false ? " unreliable" : ""}">${rows}</div>
-    <p class="cv-note">${esc(data.vintage || "ACS 1-year")}, tables C24010, B01001, C08301, C15003 and B05002. Figures are rounded (largest remainder) so each row adds up; hover or tap a figure for its share. ▲▼ = at least 1.5× or at most 0.67× the U.S. share. Commute counts workers, not all residents.</p>`;
+    <p class="cv-note">${esc(data.vintage || "第七次全国人口普查（2020）")}。各行小人数按最大余数法取整以保证合计一致；悬停或点击小人可查看占比。▲▼ 表示不低于全国占比的 1.5 倍或不高于 0.67 倍。</p>`;
 }
 
 /** Paint the figure canvases and wire the read-outs. */
@@ -251,7 +196,7 @@ export function mountCitizens(host, m, data) {
         return;
       }
       const sh = row.shares?.[k], us = nat[rid]?.shares?.[k];
-      out.innerHTML = `${esc(sentence(rid, k, sh, us, m.city.name, rd.noun))}<small>${sh != null ? pct(sh, 1) : "–"} here${us != null ? ` · ${pct(us, 1)} in the U.S.` : ""}${row.counts?.[k] != null ? ` · ≈${compact(row.counts[k])} people` : ""}</small>`;
+      out.innerHTML = `${esc(sentence(data.groups?.[rid]?.find((g) => g.key === k)?.label || k, sh, us, m.city.name))}<small>${sh != null ? pct(sh, 1) : "–"} 本地${us != null ? ` · ${pct(us, 1)}（全国）` : ""}${row.counts?.[k] != null ? ` · ≈${compact(row.counts[k])} 人` : ""}</small>`;
       out.classList.add("on");
     };
     let pinned = null;

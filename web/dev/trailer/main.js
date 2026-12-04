@@ -7,7 +7,7 @@
 //                           (with sound) trailer_audio.wav to a local receiver (RECEIVER below), when one is running.
 //                           sound defaults to the "Sound" checkbox (on): the score from score.js, encoded as AAC
 //   audio({save})           render only the score (no video): returns its stats; save=true POSTs trailer_audio.wav
-//   progress, state         progress text and {phase, frame, frames, error, bytes, ms}
+//   progress, state         progress text and {phase, frame, 帧， error, bytes, ms}
 //   blob                    the last MP4 (Download MP4 saves it)
 import { loadStage } from "./stage.js";
 import { buildStoryboard, activeShots, CONFIG, W, H } from "./storyboard.js";
@@ -38,7 +38,7 @@ try {
   stage = await loadStage("../data/");
   sb = buildStoryboard(stage, CONFIG);
 } catch (err) {
-  say(`Could not load: ${err.message}`, true);
+  say(`加载失败： ${err.message}`, true);
   T.state = { phase: "error", error: String(err.stack || err) };
   throw err;
 }
@@ -273,10 +273,10 @@ async function aacPriming() {
 
 /** The score as an MP4 audio track: {track (for muxMp4), stats, wav}. */
 async function makeAudio() {
-  say("Composing the score…");
+  say("正在生成配乐…");
   const { buffer, stats } = await buildScore(sb);
   if (!stats.masterOk) throw new Error(`score: mastering missed its targets (${stats.lufs} LUFS, true peak ${stats.truePeakDb} dBTP)`);
-  say("Encoding the audio (AAC)…");
+  say("正在编码 AAC 音轨…");
   const skip = await aacPriming();
   const chs = [buffer.getChannelData(0), buffer.getChannelData(1)];
   const { asc, chunks } = await encodeAac(chs);
@@ -332,13 +332,13 @@ T.render = async ({ save = false, sound = $("opt-sound").checked } = {}) => {
       T.state.frame = i + 1;
       if (i % 10 === 0) {
         showPreview();
-        say(`Rendering frame ${i + 1} / ${sb.frames} (${((performance.now() - t0) / 1000).toFixed(0)} s)`);
+        say(`正在渲染帧 ${i + 1} / ${sb.frames} (${((performance.now() - t0) / 1000).toFixed(0)} s)`);
       }
       // backpressure + let the page breathe
       while (encoder.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 2));
       if (i % 4 === 0) await new Promise((r) => setTimeout(r, 0));
     }
-    say("Flushing the encoder…");
+    say("正在完成编码…");
     await encoder.flush();
     encoder.close();
     if (encErr) throw encErr;
@@ -372,19 +372,19 @@ T.render = async ({ save = false, sound = $("opt-sound").checked } = {}) => {
       ms: Math.round(performance.now() - t0),
     };
     if (save) {
-      say("Saving trailer.mp4 and stills…");
+      say("正在保存宣传片与静帧…");
       await Promise.all(uploads);
       if (audio) await post("trailer_audio.wav", toWav(audio.buffer));
       await post("trailer.mp4", T.blob);
       T.state.saved = true;
     }
     T.state.phase = "done";
-    const snd = audio ? ` + AAC ${audio.stats.lufs} LUFS` : " (silent)";
-    say(`Done: ${(bytes.length / 1e6).toFixed(1)} MB, ${sb.frames} frames, ${config.codec}${snd}, ${(T.state.ms / 1000).toFixed(0)} s${save ? " · saved to out/" : ""}`);
+    const snd = audio ? ` + AAC ${audio.stats.lufs} LUFS` : "（无配乐）";
+    say(`已完成： ${(bytes.length / 1e6).toFixed(1)} MB, ${sb.frames} 帧， ${config.codec}${snd}, ${(T.state.ms / 1000).toFixed(0)} s${save ? " · 已保存至 out/" : ""}`);
     $("btn-download").disabled = false;
   } catch (err) {
     T.state = { ...T.state, phase: "error", error: String(err.stack || err) };
-    say(`Render failed: ${err.message}`, true);
+    say(`渲染失败： ${err.message}`, true);
     throw err;
   } finally {
     $("btn-render").disabled = false;
@@ -406,7 +406,7 @@ $("btn-download").addEventListener("click", () => {
 });
 $("btn-test").addEventListener("click", () => {
   const r = runMp4SelfTest();
-  say(r.ok ? `MP4 self-test passed (${r.checks} checks)` : `MP4 self-test FAILED: ${r.fails.join("; ")}`, !r.ok);
+  say(r.ok ? `MP4 封装测试通过（${r.checks} 项）` : `MP4 封装测试失败： ${r.fails.join("; ")}`, !r.ok);
 });
 /** Dev check for motion design: render frames a..b and return "i mean diff" per frame (luma sampled every 20 px,
  *  the same grid as the AVFoundation check), so jolts at shot boundaries show up without encoding. */
@@ -435,4 +435,4 @@ T.sb = sb;
 T.state = { phase: "ready" };
 $("btn-render").disabled = false;
 T.preview(0);
-say(`Ready: ${sb.frames} frames at ${sb.fps} fps. Press Render.`);
+say(`已就绪： ${sb.frames} 帧 · ${sb.fps} 帧/秒。点击「渲染」。`);

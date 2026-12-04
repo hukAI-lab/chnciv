@@ -122,17 +122,15 @@ const RELIEF_ELEV = [250, 650, 1900, 3200];
 // --- 1. terrain specimens --------------------------------------------------------------------------------------
 
 function renderTerrain() {
-  const sec = section("terrain", "Terrain: cover × relief",
-    "Each hex: the tile colour from world.js, then <code>drawTerrainGlyphs()</code> from <code>render/art/terrain.js</code>. " +
-    "Columns are the land-cover ids of world.json (the last one is foreign land, painted as fog of war); rows are relief, " +
-    "plus flat and hilly cells that are 35% forest. Hex shading is switched off so every specimen is lit the same.");
+  const sec = section("terrain", "地表覆盖 × 地势",
+    "以相同光照展示各主要地表类型与地势组合，另列林地覆盖 35% 的平地和丘陵。");
   const covers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, "foreign"];
   const rowsSpec = [
-    { name: "Flat", relief: 0 }, { name: "Hills", relief: 1 }, { name: "Mountains", relief: 2 }, { name: "Peaks", relief: 3 },
-    { name: "Flat, 35% forest", relief: 0, forest: 35 }, { name: "Hills, 35% forest", relief: 1, forest: 35 },
+    { name: "平地", relief: 0 }, { name: "丘陵", relief: 1 }, { name: "山地", relief: 2 }, { name: "高峰", relief: 3 },
+    { name: "平地 · 林地 35%", relief: 0, forest: 35 }, { name: "丘陵 · 林地 35%", relief: 1, forest: 35 },
   ];
   const tables = resolveTables(null);
-  const coverName = (c) => (c === "foreign" ? "Foreign land" : tables.cover.find((t) => t.id === c)?.name ?? `cover ${c}`);
+  const coverName = (c) => (c === "foreign" ? "境外陆地" : tables.cover.find((t) => t.id === c)?.name ?? `cover ${c}`);
   const world = synthWorld(covers.length, rowsSpec.length, (c, r) => {
     const cv = covers[c], rs = rowsSpec[r];
     if (cv === "foreign") return { owner: -2, cover: 0, relief: rs.relief, elev: RELIEF_ELEV[rs.relief] };
@@ -153,7 +151,7 @@ function renderTerrain() {
     const colW = Math.max(Math.sqrt(3) * Rpx + 26, 92), rowH = Math.max(2 * Rpx + 26, 44);
     const left = 120, top = 40;
     const cssW = left + colW * covers.length + 10, cssH = top + rowH * rowsSpec.length + 8;
-    const ctx = makeCanvas(tierBlock(sec, tierName(Rpx), Rpx <= GLYPHS_MIN_RPX ? "glyphs are off at this size (flat colour only)" : ""), cssW, cssH);
+    const ctx = makeCanvas(tierBlock(sec, tierName(Rpx), Rpx <= GLYPHS_MIN_RPX ? "当前缩放级别仅显示底色" : ""), cssW, cssH);
     covers.forEach((cv, c) => {
       const name = coverName(cv);
       const words = name.split(" ");
@@ -212,12 +210,12 @@ function sceneWorld() {
   const g = { W: Math.sqrt(3) * R, H: 1.5 * R };
   const at = (c, r) => [g.W * (c + 0.5 * (r & 1)), g.H * r];
   world.rivers = [
-    { name: "Big River", rank: 2, pts: [...at(22.6, 2), ...at(20, 4.2), ...at(17, 5.6), ...at(14, 6.4), ...at(11.5, 6.4)] },
-    { name: "Outflow", rank: 3, pts: [...at(10, 7.4), ...at(8.4, 8.8), ...at(6.5, 9.4), ...at(4.6, 9.8)] },
-    { name: "Creek", rank: 6, pts: [...at(16.4, 12.6), ...at(14, 11), ...at(13, 8.6)] },
+    { name: "大河", rank: 2, pts: [...at(22.6, 2), ...at(20, 4.2), ...at(17, 5.6), ...at(14, 6.4), ...at(11.5, 6.4)] },
+    { name: "出湖水道", rank: 3, pts: [...at(10, 7.4), ...at(8.4, 8.8), ...at(6.5, 9.4), ...at(4.6, 9.8)] },
+    { name: "溪流", rank: 6, pts: [...at(16.4, 12.6), ...at(14, 11), ...at(13, 8.6)] },
   ];
   const cities = [...cityCells].map(([cell, population], k) => ({
-    id: `9000${k}`, name: ["Harbor City", "Midtown", "Capitol", "Pinefield"][k], cell, population, capital: k === 2,
+    id: `9000${k}`, name: ["海港城", "中州城", "都城", "松原城"][k], cell, population, capital: k === 2,
   }));
   const w = prepareWorld(world, cities);
   applyLens(w, null);
@@ -225,10 +223,8 @@ function sceneWorld() {
 }
 
 function renderScene() {
-  const sec = section("scene", "Landscape",
-    "A synthetic map drawn by <code>render/map.js drawStatic()</code> exactly as the app draws the real one: ocean, coast, a lake, " +
-    "rivers, two states with their border bands, foreign land in the north, urban fringe and four cities (one is the capital). " +
-    "Edge fog is off.");
+  const sec = section("scene", "合成景观",
+    "合成地形用于查看海岸、湖泊、河流、区域边界和城市地格的组合效果。");
   const w = sceneWorld();
   const W = w.raw.width, H = w.raw.height;
   for (const Rpx of TIERS) {
@@ -236,7 +232,7 @@ function renderScene() {
     // The close tier shows the middle of the scene only.
     const crop = Rpx >= 44 ? { x0: W * 0.18, y0: H * 0.18, x1: W * 0.68, y1: H * 0.92 } : { x0: 0, y0: 0, x1: W, y1: H };
     const cssW = Math.ceil((crop.x1 - crop.x0) * s), cssH = Math.ceil((crop.y1 - crop.y0) * s);
-    const ctx = makeCanvas(tierBlock(sec, tierName(Rpx), Rpx >= 44 ? "centre crop" : ""), cssW, cssH);
+    const ctx = makeCanvas(tierBlock(sec, tierName(Rpx), Rpx >= 44 ? "中央区域" : ""), cssW, cssH);
     drawStatic(ctx, { ...crop, s, dpr: DPR, cssW, cssH }, w, { lens: null, showResources: false, edgeFog: false, labels: true });
     if (opts.outline) {
       ctx.setTransform(DPR * s, 0, 0, DPR * s, -crop.x0 * DPR * s, -crop.y0 * DPR * s);
@@ -257,13 +253,12 @@ function renderScene() {
 // --- 3. city tiles ------------------------------------------------------------------------------------------------
 
 function renderCities() {
-  const sec = section("cities", "City tiles",
-    "<code>render/art/city.js drawCityTile()</code> on a grassland hex, by population, plus the national capital. " +
-    "At small zoom a city is a dot (<code>cityIsDot</code>) or hidden (<code>cityTileVisible</code>).");
+  const sec = section("cities", "城市地格",
+    "按城市人口与缩放级别预览地格和首都图示。");
   // One population per size class (render/art/city.js cityClass), labelled with the class.
   const pops = [8e4, 2.5e5, 8e5, 3e6, 2e7];
   const specs = pops.map((p, k) => ({ id: `c${k}`, name: `${p}`, population: p, capital: false, label: `${cityClass(p).id} · ${fmtPop(p)}` }));
-  specs.push({ id: "cap", name: "Capital", population: 6.3e6, capital: true, label: "Capital (6.3M)" });
+  specs.push({ id: "cap", name: "首都", population: 6.3e6, capital: true, label: "首都（630 万）" });
   const grass = "rgb(150,170,92)";
   for (const Rpx of TIERS) {
     const s = Rpx / R;
@@ -303,12 +298,11 @@ const fmtPop = (p) => (p >= 1e6 ? `${p / 1e6}M` : `${p / 1e3}K`);
 // --- 4. water ----------------------------------------------------------------------------------------------------
 
 function renderWater() {
-  const sec = section("water", "Water",
-    "Water tiles (deep ocean, ocean, coast, lake) with the wave texture and <code>drawWaterGlyphs()</code> from " +
-    "<code>render/art/water.js</code>, and rivers by rank (1 = biggest) over land. Coast foam is visible in the landscape above.");
+  const sec = section("water", "水域",
+    "深海、近海、湖泊、海岸浪纹和不同等级河流。");
   const kinds = [
-    { name: "Deep ocean", water: 1, elev: -4000 }, { name: "Ocean", water: 1, elev: -900 },
-    { name: "Coast", water: 2, elev: -60 }, { name: "Lake", water: 3, elev: -20 }, { name: "Land", water: 0, elev: 200 },
+    { name: "深海", water: 1, elev: -4000 }, { name: "海洋", water: 1, elev: -900 },
+    { name: "近海", water: 2, elev: -60 }, { name: "湖泊", water: 3, elev: -20 }, { name: "陆地", water: 0, elev: 200 },
   ];
   const world = synthWorld(kinds.length, 1, (c) => {
     const k = kinds[c];
@@ -356,7 +350,7 @@ function renderWater() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.fillStyle = w.colors[kinds.length - 1];
     ctx.fillRect(x0, y0, riverW, h);
-    text(ctx, "Rivers, rank 1 · 3 · 5 · 8", x0 + riverW / 2, 10, { color: dimColor() });
+    text(ctx, "河流等级 1 · 3 · 5 · 8", x0 + riverW / 2, 10, { color: dimColor() });
     const ranks = [1, 3, 5, 8];
     const fake = {
       raw: {
@@ -364,7 +358,7 @@ function renderWater() {
           const ry = (y0 + (h * (k + 0.6)) / (ranks.length + 0.2)) / s;
           const pts = [];
           for (let t = 0; t <= 12; t++) pts.push((x0 + 6 + (t / 12) * (riverW - 12)) / s, ry + Math.sin(t * 0.9 + k) * (h * 0.06) / s);
-          return { name: `rank ${rank}`, rank, pts };
+          return { name: `等级 ${rank}`, rank, pts };
         }),
       },
     };
@@ -377,9 +371,8 @@ function renderWater() {
 
 function renderIcons() {
   const ids = ICON_IDS.filter((id) => !(id in ALIASES)).sort();
-  const sec = section("icons", `Icons (${ids.length})`,
-    "Every icon in <code>icons.js</code> as drawn on the map by <code>drawIcon()</code>: medallions at 14, 20 and 32 px, then the bare glyph at 32 px. " +
-    "Aliases are left out.");
+  const sec = section("icons", `图标（${ids.length}）`,
+    "以不同尺寸展示地图图标和圆形徽章。");
   const cellW = 150, cellH = 64, perRow = Math.max(1, Math.floor((Math.min(window.innerWidth, 1800) - 60) / cellW));
   const rows = Math.ceil(ids.length / perRow);
   const ctx = makeCanvas(sec, cellW * perRow + 10, rows * cellH + 10);
@@ -397,7 +390,7 @@ function renderIcons() {
   // Resource medallions with the value-pip ring (map.js passes 1–5 pips from the site's size within its type).
   const pipIds = ["r-nuclear", "r-wind", "r-solar", "r-coal_mine", "r-oil"].filter((id) => ICON_IDS.includes(id));
   if (pipIds.length) {
-    const c2 = makeCanvas(tierBlock(sec, "value pips (1–5) at 24 px"), 5 * 44 * pipIds.length / 2 + 40, 6 + 40 * Math.ceil(pipIds.length / 2));
+    const c2 = makeCanvas(tierBlock(sec, "24 像素产出刻度（1–5）"), 5 * 44 * pipIds.length / 2 + 40, 6 + 40 * Math.ceil(pipIds.length / 2));
     c2.setTransform(DPR, 0, 0, DPR, 0, 0);
     pipIds.forEach((id, k) => {
       for (let p = 1; p <= 5; p++) drawIcon(c2, id, 24 + ((k % 2) * 5 + p - 1) * 44, 24 + Math.floor(k / 2) * 40, 24, { pips: p });
@@ -408,9 +401,8 @@ function renderIcons() {
 // --- 6. banners ----------------------------------------------------------------------------------------------------
 
 async function renderBanners() {
-  const sec = section("banners", "City banners",
-    "<code>render/banners.js drawBanners()</code> with real cities: short and long names, with and without a growth figure, " +
-    "the capital and a selected city; first as seen zoomed out (name plate), then zoomed in (with the yield strip).");
+  const sec = section("banners", "城市铭牌",
+    "用真实城市预览长短地名、增长数据及不同缩放级别下的城市铭牌。");
   let cities, nation;
   try {
     [cities, nation] = await Promise.all(["cities", "nation"].map((n) => fetch(`../data/${n}.json`).then((r) => {
@@ -418,17 +410,17 @@ async function renderBanners() {
       return r.json();
     })));
   } catch (err) {
-    sec.insertAdjacentHTML("beforeend", `<p class="err">Could not load the data for the banners (${err.message}).</p>`);
+    sec.insertAdjacentHTML("beforeend", `<p class="err">铭牌数据加载失败 (${err.message}).</p>`);
     return;
   }
   const big = cities.filter((c) => c.population >= 1e5 && c.cell != null);
   const byLen = [...big].sort((a, b) => a.name.length - b.name.length);
   const pick = [
-    { c: byLen[0], note: "short name" },
-    { c: byLen[byLen.length - 1], note: "long name" },
-    { c: big.find((c) => Number.isFinite(c.growth) && c.growth > 0.05) || big[3], note: "fast growth" },
+    { c: byLen[0], note: "短地名" },
+    { c: byLen[byLen.length - 1], note: "长地名" },
+    { c: big.find((c) => Number.isFinite(c.growth) && c.growth > 0.05) || big[3], note: "增长较快" },
     { c: big.find((c) => Number.isFinite(c.growth) && c.growth < 0) || big[5], note: "shrinking" },
-    { c: { ...big[1], id: `${big[1].id}-nogrowth`, growth: null }, note: "no growth data" },
+    { c: { ...big[1], id: `${big[1].id}-nogrowth`, growth: null }, note: "增长数据缺测" },
     { c: cities.find((c) => c.capital) || cities.find((c) => c.id === "47900"), note: "capital" },
     { c: big[0], note: "selected", selected: true },
   ].filter((p) => p.c);
@@ -437,7 +429,7 @@ async function renderBanners() {
     const perRow = Math.max(1, Math.floor((Math.min(window.innerWidth, 1800) - 60) / colW));
     const rows = Math.ceil(pick.length / perRow);
     const cssW = colW * Math.min(perRow, pick.length) + 10, cssH = rows * rowH + 10;
-    const ctx = makeCanvas(tierBlock(sec, Rpx > 24 ? "zoomed in (R 30px)" : Rpx < 8 ? "national view (R 6px, compact plates)" : "zoomed out (R 16px)"), cssW, cssH);
+    const ctx = makeCanvas(tierBlock(sec, Rpx > 24 ? "放大（R 30 像素）" : Rpx < 8 ? "全图（R 6 像素）" : "缩小（R 16 像素）"), cssW, cssH);
     // A fake world/camera: city k sits at "cell" k, whose centre is where its banner should stand.
     const pos = pick.map((p, k) => [colW * ((k % perRow) + 0.5), Math.floor(k / perRow) * rowH + rowH - 18]);
     const list = pick.map((p, k) => ({ ...p.c, cell: k, population: Math.max(p.c.population, 1e5) }));
@@ -478,7 +470,7 @@ function sceneLayerData(w) {
   const roads = [
     ...links(walk(at(11, 5), Array(18).fill(0)), 0, "I-1"),
     ...links(walk(at(11, 8), [5, 5, 4, 5, 5, 4, 5]), 0, "I-2"),
-    ...links(walk(at(14, 6), [0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 5, 0, 0]), 1, "US 9"),
+    ...links(walk(at(14, 6), [0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 5, 0, 0]), 1, "国道 G9"),
   ];
   const rail = [
     ...links(walk(at(9, 5), [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 5, 5, 0, 0]), 0),
@@ -489,38 +481,38 @@ function sceneLayerData(w) {
   const infrastructure = {
     roads, rail,
     ports: [
-      site(at(11, 5), { id: "p1", name: "Harbor City Port", type: "coastal", rank: 1, tons: 1.6e8, year: 2023 }),
-      site(at(8, 10), { id: "p2", name: "Lake Port", type: "great_lakes", rank: 30, tons: 9e6, year: 2023 }),
-      site(at(6, 14), { id: "p3", name: "River Landing", type: "inland", rank: 12, tons: 3e7, year: 2023 }),
+      site(at(11, 5), { id: "p1", name: "海港城港", type: "coastal", rank: 1, tons: 1.6e8, year: 2023 }),
+      site(at(8, 10), { id: "p2", name: "湖港", type: "great_lakes", rank: 30, tons: 9e6, year: 2023 }),
+      site(at(6, 14), { id: "p3", name: "河埠", type: "inland", rank: 12, tons: 3e7, year: 2023 }),
     ],
     airports: [
-      site(at(12, 9), { id: "AAA", name: "Harbor City International", hub: "L", enplanements: 3e7, year: 2025 }),
-      site(at(8, 15), { id: "BBB", name: "Midtown Regional", hub: "M", enplanements: 5e6, year: 2025 }),
-      site(at(4, 10), { id: "CCC", name: "Pinefield Field", hub: "N", enplanements: 4e4, year: 2025 }),
-      site(at(13, 22), { id: "DDD", name: "Cargo Field", hub: null, enplanements: null, cargo_lbs: 1e9, year: 2025 }),
+      site(at(12, 9), { id: "AAA", name: "海港国际机场", hub: "L", enplanements: 3e7, year: 2025 }),
+      site(at(8, 15), { id: "BBB", name: "中州机场", hub: "M", enplanements: 5e6, year: 2025 }),
+      site(at(4, 10), { id: "CCC", name: "松原机场", hub: "N", enplanements: 4e4, year: 2025 }),
+      site(at(13, 22), { id: "DDD", name: "货运机场", hub: null, enplanements: null, cargo_lbs: 1e9, year: 2025 }),
     ],
   };
   const inst = (cell, id, component, tier, o = {}) => site(cell, { id, name: id, component, tier, status: "act", joint: false, area_km2: 100, cells: null, ...o });
   const military = {
     components: [],
     installations: [
-      inst(at(13, 12), "Fort Alpha", "army", "major"),
-      inst(at(10, 5), "Naval Station Bay", "navy", "major", { joint: true }),
-      inst(at(6, 18), "Beta Air Force Base", "air_force", "major"),
-      inst(at(14, 9), "Camp Gamma", "marines", "base"),
-      inst(at(9, 20), "Guard Armory", "army_guard", "site"),
-      inst(at(13, 16), "Air Guard Station", "air_guard", "base"),
-      inst(at(3, 15), "Reserve Center", "army_reserve", "site"),
+      inst(at(13, 12), "长城雄关", "army", "major"),
+      inst(at(10, 5), "海湾炮台", "navy", "major", { joint: true }),
+      inst(at(6, 18), "丝路烽燧", "air_force", "major"),
+      inst(at(14, 9), "古城营垒", "marines", "base"),
+      inst(at(9, 20), "古战场遗址", "army_guard", "site"),
+      inst(at(13, 16), "沙漠烽台", "air_guard", "base"),
+      inst(at(3, 15), "古都城门", "army_reserve", "site"),
     ],
-    ranges: [{ id: "r1", name: "Proving Ground", component: "army", area_km2: 4000, state: "BE",
+    ranges: [{ id: "r1", name: "旧防线示意", component: "army", area_km2: 4000, state: "BE",
       cells: [at(4, 20), at(4, 21), at(5, 20), at(5, 21), at(5, 22), at(6, 21), at(6, 22)] }],
   };
   const wonders = {
     rules: [], wonders: [
-      site(at(3, 23), { id: "nps-X", name: "Snowcap National Park", short: "Snowcap", kind: "natural", rule: "national_park", rank: 1,
+      site(at(3, 23), { id: "nps-X", name: "雪岭国家公园", short: "雪岭", kind: "natural", rule: "national_park", rank: 1,
         metrics: {}, cells: [at(2, 23), at(3, 22), at(3, 23), at(4, 23), at(3, 24)] }),
-      site(at(12, 19), { id: "univ-1", name: "Capitol University", short: "Capitol U.", kind: "university", rule: "research_university", rank: 4, metrics: {} }),
-      site(at(9, 12), { id: "nhl-1", name: "Old Memorial", short: "Old Memorial", kind: "landmark", rule: "landmark", rank: 2, metrics: {}, curated: true }),
+      site(at(12, 19), { id: "univ-1", name: "都城大学", short: "都城大学", kind: "university", rule: "research_university", rank: 4, metrics: {} }),
+      site(at(9, 12), { id: "nhl-1", name: "古代纪念地", short: "古代纪念地", kind: "landmark", rule: "landmark", rank: 2, metrics: {}, curated: true }),
     ],
   };
   const trade = {
@@ -535,12 +527,8 @@ function sceneLayerData(w) {
 }
 
 function renderLayers() {
-  const sec = section("layers", "Map layers",
-    "The static map layers (<code>ext/layers/layers.js</code> over <code>render/art/improvements.js</code> and " +
-    "<code>render/art/sites.js</code>) on the synthetic landscape with made-up data: an Interstate (I-1, I-2), a major " +
-    "highway (dirt track, from R 18px), rail (main and secondary; beside the road where they share links), ports, " +
-    "airports, forts by component, a restricted range (red hatching), a park with protected land, the three wonder " +
-    "kinds with plaques (from R 30px) and four trade arcs (truck, pipeline, water, rail). Roads, rail and hubs start at R 10px.");
+  const sec = section("layers", "地图图层",
+    "预览公路、铁路、港口、机场、历史遗迹、防线、奇观与货运廊道。");
   const w = sceneWorld();
   const model = createModel(w);
   for (const [name, data] of Object.entries(sceneLayerData(w))) model.setData(name, data);
@@ -551,39 +539,36 @@ function renderLayers() {
     const s = Rpx / R;
     const crop = Rpx >= 44 ? { x0: W * 0.12, y0: H * 0.3, x1: W * 0.62, y1: H * 0.98 } : { x0: 0, y0: 0, x1: W, y1: H };
     const cssW = Math.ceil((crop.x1 - crop.x0) * s), cssH = Math.ceil((crop.y1 - crop.y0) * s);
-    const ctx = makeCanvas(tierBlock(sec, tierName(Rpx), Rpx >= 44 ? "centre crop" : ""), cssW, cssH);
+    const ctx = makeCanvas(tierBlock(sec, tierName(Rpx), Rpx >= 44 ? "中央区域" : ""), cssW, cssH);
     const T = {};
     drawStatic(ctx, { ...crop, s, dpr: DPR, cssW, cssH }, w, { lens: null, showResources: false, edgeFog: false, labels: true, layers, timings: T });
     const ms = Object.entries(T).filter(([k]) => k.startsWith("layer:")).map(([k, v]) => `${k.slice(6)} ${v.toFixed(1)}`).join(" · ");
-    ctx.canvas.title = `layer ms (first paint, includes sprite painting): ${ms}`;
+    ctx.canvas.title = `图层首次绘制耗时（含图示） ${ms}`;
   }
 }
 
 function renderSites() {
-  const sec = section("sites", "Sites",
-    "Every site glyph at the four zoom tiers, at the size the map uses (<code>ext/layers/model.js SITE_RULES</code>): " +
-    "forts by component and tier (<code>render/art/sites.js drawFort</code>; a gold ring = joint base, greyed = caretaker " +
-    "status), wonders by kind and motif (each wonder's motif is set by its id; gold star = top three of its rule), ports by tonnage tier, airports by FAA hub " +
-    "class, trade-route markers, and a plaque.");
+  const sec = section("sites", "地点图示",
+    "在四种地图缩放级别下预览地点图示和铭牌。");
   const grass = "rgb(150,170,92)";
   const groups = [
-    { name: "Forts", items: [
+    { name: "历史遗迹", items: [
       ...["army", "navy", "air", "marines"].flatMap((k) => ["major", "base"].map((t) => ({ label: `${k} ${t}`, kind: "fort", f: k, tier: t }))),
-      { label: "navy inland", kind: "fort", f: "navy", tier: "base", coastal: false },
-      { label: "naval air station", kind: "fort", f: "navy", tier: "major", airfield: true },
-      { label: "guard site", kind: "fort", f: "guard", tier: "site" }, { label: "air guard", kind: "fort", f: "air_guard", tier: "base" },
-      { label: "reserve site", kind: "fort", f: "reserve", tier: "site" }, { label: "joint", kind: "fort", f: "army", tier: "major", joint: true },
+      { label: "内陆古垒", kind: "fort", f: "navy", tier: "base", coastal: false },
+      { label: "海防遗迹", kind: "fort", f: "navy", tier: "major", airfield: true },
+      { label: "古战场", kind: "fort", f: "guard", tier: "site" }, { label: "烽燧", kind: "fort", f: "air_guard", tier: "base" },
+      { label: "历史城池", kind: "fort", f: "reserve", tier: "site" }, { label: "joint", kind: "fort", f: "army", tier: "major", joint: true },
       { label: "caretaker", kind: "fort", f: "air", tier: "base", muted: true },
     ] },
-    { name: "Wonders", items: [
+    { name: "奇观", items: [
       // every motif once, under the kind that uses it on the map (ext/layers/model.js WONDER_MOTIF_BY_ID)
       ...Object.entries(WONDER_MOTIFS).flatMap(([k, motifs]) =>
         motifs.filter((mo) => k !== "natural" || !["obelisk"].includes(mo)).filter((mo) => k !== "landmark" || !["dam", "obelisk"].includes(mo))
           .map((mo, j) => ({ label: MOTIF_LABELS[mo] || mo, kind: "wonder", w: k, motif: mo, rank: j === 0 ? 1 : 9 }))),
     ] },
-    { name: "Ports & airports", items: [
+    { name: "港口与机场", items: [
       ...[0, 1, 2].map((t) => ({ label: `port tier ${t}`, kind: "port", tier: t, type: "coastal" })),
-      { label: "Great Lakes", kind: "port", tier: 1, type: "great_lakes" }, { label: "river port", kind: "port", tier: 2, type: "inland" },
+      { label: "湖港", kind: "port", tier: 1, type: "great_lakes" }, { label: "河港", kind: "port", tier: 2, type: "inland" },
       ...["L", "M", "S", "N", "cargo"].map((h, t) => ({ label: `airport ${h}`, kind: "airport", tier: t })),
       ...["cart", "boat", "rail", "plane", "barrel"].map((mk) => ({ label: `marker ${mk}`, kind: "marker", mk })),
     ] },
@@ -632,21 +617,22 @@ function renderSites() {
     }
   }
   // plaques
-  const ctx = makeCanvas(tierBlock(sec, "Plaques", "drawPlaque at scale 1 and 1.2"), 640, 60);
+  const ctx = makeCanvas(tierBlock(sec, "地点铭牌", "原尺寸与 1.2 倍"), 640, 60);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawPlaque(ctx, "Great Smoky Mountains", 110, 8, { kind: "natural" });
-  drawPlaque(ctx, "Johns Hopkins", 290, 8, { kind: "university", scale: 1.2 });
-  drawPlaque(ctx, "Statue of Liberty", 450, 8, { kind: "landmark" });
-  drawPlaque(ctx, "Fort Bragg", 580, 8, { kind: "fort" });
+  drawPlaque(ctx, "武夷山", 110, 8, { kind: "natural" });
+  drawPlaque(ctx, "北京大学", 290, 8, { kind: "university", scale: 1.2 });
+  drawPlaque(ctx, "大雁塔", 450, 8, { kind: "landmark" });
+  drawPlaque(ctx, "嘉峪关", 580, 8, { kind: "fort" });
 }
 
-function renderCitizens() {
-  const sec = section("citizens", "Citizens",
-    "<code>render/art/people.js</code>: every citizen kind of citizens.json, by row, drawn by <code>drawCitizen()</code> on canvas at " +
-    "16, 24, 40 and 64 px (one neutral skin tone for every figure), then five variants (hair colour and a slight clothing shade only), greyed (<code>dim</code>) and on a disk; the last line is the HTML " +
-    "version (<code>citizenSVG()</code>) at 28 px.");
+async function renderCitizens() {
+  const citizenData = await fetch("../data/citizens.json").then((r) => r.json());
+  const sec = section("citizens", "市民小人",
+    "各类市民小人在不同尺寸、服饰、灰显和圆底下的画法。");
+  const citizenLabels = new Map(Object.values(citizenData?.groups || {}).flat()
+    .map(({ key, label }) => [key, label]));
   for (const [row, kinds] of Object.entries(CITIZEN_ROWS)) {
-    const block = tierBlock(sec, row);
+    const block = tierBlock(sec, { workforce: "就业", age: "年龄", commute: "通勤", education: "教育", nativity: "人口来源" }[row] || row);
     const sizes = [16, 24, 40, 64];
     const colW = 210, rowH = 86;
     const perRow = Math.max(1, Math.floor((Math.min(window.innerWidth, 1800) - 60) / colW));
@@ -660,7 +646,7 @@ function renderCitizens() {
         drawCitizen(ctx, kind, x + sz / 2, y0 + 66 - sz / 2, sz);
         x += sz + 4;
       }
-      text(ctx, CITIZEN_KINDS[kind].label, x0, y0 + 76, { color: dimColor(), align: "left", font: "10.5px -apple-system, system-ui, sans-serif" });
+      text(ctx, citizenLabels.get(kind) || kind, x0, y0 + 76, { color: dimColor(), align: "left", font: "10.5px -apple-system, system-ui, sans-serif" });
     });
     // variants, dim and disk
     const c2 = makeCanvas(block, kinds.length * 7 * 30 + 20, 40);
@@ -674,7 +660,7 @@ function renderCitizens() {
     const html = document.createElement("div");
     html.className = "scroll";
     html.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px";
-    html.innerHTML = kinds.map((kind, k) => citizenSVG(kind, { size: 28, title: CITIZEN_KINDS[kind].label })).join("");
+    html.innerHTML = kinds.map((kind, k) => citizenSVG(kind, { size: 28, title: citizenLabels.get(kind) || kind })).join("");
     block.appendChild(html);
   }
 }
@@ -683,7 +669,7 @@ function renderCitizens() {
 
 async function renderAll() {
   const main = document.getElementById("gallery");
-  main.innerHTML = '<p class="muted" id="status">Rendering…</p>';
+  main.innerHTML = '<p class="muted" id="status">正在绘制…</p>';
   const t0 = performance.now();
   const steps = [renderTerrain, renderScene, renderCities, renderWater, renderLayers, renderSites, renderCitizens, renderIcons, renderBanners];
   for (const step of steps) {
@@ -691,13 +677,13 @@ async function renderAll() {
       await step();
     } catch (err) {
       console.error(err);
-      main.insertAdjacentHTML("beforeend", `<p class="err">${step.name} failed: ${String(err.message || err)}</p>`);
+      main.insertAdjacentHTML("beforeend", `<p class="err">${step.name} 绘制失败： ${String(err.message || err)}</p>`);
     }
   }
   const st = document.getElementById("status");
   const ts = terrainArtStats();
   const mb = ((ts.pixels || 0) * 4) / 1e6;
-  if (st) st.textContent = `Rendered in ${Math.round(performance.now() - t0)} ms · device pixel ratio ${DPR} · terrain sprites: ${ts.count ?? "?"} (${mb.toFixed(1)} MB, ${Math.round(ts.painted || 0)} ms painting). Edit render/art/*.js or icons.js and press Reload art.`;
+  if (st) st.textContent = `绘制耗时 ${Math.round(performance.now() - t0)} ms · 像素比 ${DPR} · 地形图示： ${ts.count ?? "?"} (${mb.toFixed(1)} MB, ${Math.round(ts.painted || 0)} ms 绘图）。`;
 }
 
 const bind = (id, fn) => document.getElementById(id)?.addEventListener("change", (e) => fn(e.target.checked));

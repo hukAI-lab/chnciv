@@ -12,7 +12,7 @@ const COUNTY_LENS = {
   density: "density", income: "income", home_value: "home", poverty: "poverty", median_age: "age", foreign_born: "foreign_born",
   bachelors: "bachelors", broadband: "broadband", commute: "commute", homeownership: "homeownership", uninsured: "uninsured",
   forest: "forest", developed: "developed",
-  // county lenses: Religion Census, CDC PLACES wellbeing (id amenities), FEMA disasters, ACS veterans
+  // Stable data keys for culture, living conditions, hazards and population composition.
   faith: "faith", faith_tradition: "faith_tradition", amenities: "amenities", disasters: "disasters", veterans_pct: "veterans",
 };
 // County measures we can roll up to states and metros as population-weighted means.
@@ -21,10 +21,10 @@ const ROLLUP = ["density", "poverty", "median_age", "foreign_born", "bachelors",
 const APPROX = new Set(["median_age", "commute", "faith", "amenities"]);
 // County counts summed to states and metros, with their share recomputed from the implied denominators
 // (count ÷ share = the county's base population), so the area's share is exact, not a mean of county shares.
-const SUMS = [["veterans", "veterans_pct"], ["armed_forces", "armed_forces_pct"]];
+const SUMS = [["veterans", "veterans_pct"]];
 const LAND_KEYS = ["forest", "crop", "pasture", "grass", "shrub", "wetland", "developed"];
 export const LAND_LABEL = {
-  forest: "Forest", crop: "Cropland", pasture: "Pasture & hay", grass: "Grassland", shrub: "Scrub & desert", wetland: "Wetland", developed: "Built-up",
+  forest: "林地", crop: "耕地", pasture: "牧草地", grass: "草地", shrub: "灌丛与荒漠", wetland: "湿地", developed: "建设用地",
 };
 export const LAND_COLOR = {
   forest: "#3f7a3a", crop: "#d2c457", pasture: "#93b852", grass: "#b9b06a", shrub: "#c9a874", wetland: "#4f9a86", developed: "#9a8f9e",
@@ -60,41 +60,41 @@ export function buildData(app) {
 
   const srcTitle = new Map(sources.map((s) => [s.id, s]));
   const nat = nation.nation || {};
-  const vintage = nation.vintage || "ACS 1-year";
-  const countyVintage = counties?.vintage || "ACS 5-year";
+  const vintage = nation.vintage || "公开人口与经济统计";
+  const countyVintage = counties?.vintage || "县级公开统计";
 
   // --- fields ---------------------------------------------------------------------------------------------------
-  const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Economy", derived: !!o.derived });
+  const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "经济", derived: !!o.derived });
   const econFields = (src) => [
-    F("population", "Population", "int", { unit: "people", source: src, group: "People", description: `Residents (${vintage}, B01003).`, lens: "density" }),
-    F("growth", "Growth", "signed", { unit: "population change", higher_is: "neutral", source: "pep_population", group: "People", description: `Population change ${(nat.growth_years || []).join("–")} (Census population estimates, same borders both years).` }),
-    F("gdp", "GDP", "money", { unit: "$ per year", source: "bea_gdp", description: `${nation.gdp_vintage || "BEA"}: GDP in current dollars, counted where the work is done.` }),
-    F("gdp_pc", "GDP per person", "usd", { unit: "$ per resident", higher_is: "good", source: "bea_gdp", description: "GDP ÷ residents (BEA GDP year ÷ ACS population year)." }),
-    F("median_income", "Income", "usd", { unit: "median household income", higher_is: "good", source: src, group: "Prosperity", description: `Median household income (${vintage}).`, lens: "income" }),
-    F("median_rent", "Rent", "usd", { unit: "median gross rent / month", source: src, group: "Prosperity", description: `Median gross rent per month (${vintage}).` }),
-    F("home_value", "Home value", "usd", { unit: "median home value", source: src, group: "Prosperity", description: `Median value of owner-occupied homes (${vintage}).`, lens: "home" }),
-    F("affordability", "Home value ÷ income", "ratio", { unit: "years of income", higher_is: "bad", group: "Prosperity", description: "Median home value ÷ median household income: how many years of income a typical home costs.", derived: true }),
-    F("rent_burden", "Rent ÷ income", "pct", { unit: "median rent × 12 ÷ median income", higher_is: "bad", source: src, group: "Prosperity", description: "Median rent × 12 ÷ median household income (a ratio of medians, not the share of renters who are burdened)." }),
-    F("unemployment", "Unemployment", "pct", { unit: "unemployed ÷ labour force", higher_is: "bad", source: src, group: "Prosperity", description: `Unemployed ÷ civilian labour force (${vintage}, B23025).` }),
-    F("employed", "Employed", "int", { unit: "employed residents", source: src, description: `Employed residents, where they live (${vintage}).` }),
-    ...(nation.yields || []).filter((y) => y.unit !== "usd").map((y) => F(`y_${y.key}`, `${y.label} workers`, "int", { unit: "workers", source: src, group: "Yields", description: y.description })),
+    F("population", "人口", "int", { unit: "人", source: src, group: "人口", description: `常住人口（${vintage}）。`, lens: "density" }),
+    F("growth", "复合年均增长", "signed", { unit: "人口复合年均增长", higher_is: "neutral", source: "cn_economy", group: "人口", description: `根据各地区两期常住人口计算的复合年均增长率。` }),
+    F("gdp", "GDP", "money", { unit: "元/年", source: "cn_economy", description: `${nation.gdp_vintage || "公开统计"}，按人民币当年价计。` }),
+    F("gdp_pc", "人均 GDP", "usd", { unit: "元/人", higher_is: "good", source: "cn_economy", description: "地区生产总值 ÷ 常住人口。两项统计年份可能不同。" }),
+    F("median_income", "人均可支配收入", "usd", { unit: "人均可支配收入", higher_is: "good", source: src, group: "民生与住房", description: `全体居民人均可支配收入。`, lens: "income" }),
+    F("median_rent", "月租金", "usd", { unit: "月租金中位数", source: src, group: "民生与住房", description: `每月租金中位数。` }),
+    F("home_value", "住宅均价", "usd", { unit: "住宅均价", source: src, group: "民生与住房", description: `住宅均价（元/平方米）。`, lens: "home" }),
+    F("affordability", "每平方米房价收入比", "ratio", { unit: "倍/平方米", higher_is: "bad", group: "民生与住房", description: "每平方米住宅均价 ÷ 年人均可支配收入。", derived: true }),
+    F("rent_burden", "租金收入比", "pct", { unit: "月租金中位数 × 12 ÷ 年收入", higher_is: "bad", source: src, group: "民生与住房", description: "月租金中位数 × 12 ÷ 年收入。" }),
+    F("unemployment", "失业率", "pct", { unit: "失业人数 ÷ 劳动力人口", higher_is: "bad", source: src, group: "民生与住房", description: `失业人数占劳动力人口的比例。` }),
+    F("employed", "就业人数", "int", { unit: "就业居民", source: src, description: `按居住地统计就业居民（${vintage}）。` }),
+    ...(nation.yields || []).filter((y) => y.key !== "gold").map((y) => F(`y_${y.key}`, `${y.label}就业人数`, "int", { unit: "人", source: src, group: "产出", description: y.description })),
   ];
   const rollupFields = () => counties ? [...ROLLUP.map((k) => {
     const f = counties.fields.find((x) => x.key === k);
     if (!f) return null;
     const approx = APPROX.has(k);
     return F(k, f.label + (approx ? " ≈" : ""), f.format, {
-      unit: f.unit, higher_is: f.higher_is, source: f.source || "acs_5yr", group: groupOf(k), lens: COUNTY_LENS[k],
-      description: k === "density" ? `Residents ÷ land area, summed over member counties (${countyVintage}).`
-        : `${f.description} Rolled up from counties as a population-weighted mean${approx ? " (an approximation: not the area's own figure)" : ""}${f.source === "acs_5yr" || !f.source ? ` (${countyVintage})` : ""}.`,
+      unit: f.unit, higher_is: f.higher_is, source: f.source || "cn_census", group: groupOf(k), lens: COUNTY_LENS[k],
+      description: k === "density" ? `所辖县级行政区常住人口之和 ÷ 陆地面积之和（${countyVintage}）。`
+        : `${f.description} 按县级人口加权汇总${approx ? "（近似值）" : ""}。`,
       derived: true,
     });
   }), ...SUMS.flatMap(([n, p]) => {
     const fn = counties.fields.find((x) => x.key === n), fp = counties.fields.find((x) => x.key === p);
     if (!fn || !fp) return [];
     return [
-      F(n, fn.label, fn.format, { unit: fn.unit, source: fn.source, group: groupOf(n), description: `${fn.description} Summed over member counties (${countyVintage}).`, derived: true }),
-      F(p, fp.label, fp.format, { unit: fp.unit, source: fp.source, group: groupOf(p), lens: COUNTY_LENS[p], description: `${fp.description} Summed counts over member counties ÷ their summed base populations (${countyVintage}).`, derived: true }),
+      F(n, fn.label, fn.format, { unit: fn.unit, source: fn.source, group: groupOf(n), description: `${fn.description} 各县加总 (${countyVintage}).`, derived: true }),
+      F(p, fp.label, fp.format, { unit: fp.unit, source: fp.source, group: groupOf(p), lens: COUNTY_LENS[p], description: `${fp.description} 各县计数之和 ÷ 相应人口之和 (${countyVintage}).`, derived: true }),
     ];
   })].filter(Boolean) : [];
 
@@ -165,7 +165,7 @@ export function buildData(app) {
     rent_burden: o.rent_burden ?? null,
     unemployment: o.unemployment ?? null,
     employed: o.employed ?? null,
-    ...Object.fromEntries((nation.yields || []).filter((y) => y.unit !== "usd").map((y) => [`y_${y.key}`, o.yields?.[y.key] ?? null])),
+    ...Object.fromEntries((nation.yields || []).filter((y) => y.key !== "gold").map((y) => [`y_${y.key}`, o.yields?.[y.key] ?? null])),
   });
 
   // --- resources by place ---------------------------------------------------------------------------------------
@@ -186,12 +186,12 @@ export function buildData(app) {
       energy_mw: s.energy ? s.energy.total : null,
     },
   }));
-  const landFields = LAND_KEYS.map((k) => F(`land_${k}`, LAND_LABEL[k], "pct", { unit: "share of land", source: "nlcd", group: "Land", description: `Share of the land in ${LAND_LABEL[k].toLowerCase()} (NLCD, mean over the area's hexes).`, lens: k === "forest" ? "forest" : k === "developed" ? "developed" : null }));
-  const energyField = F("energy_mw", "Mapped power", "mw", { unit: "MW of mapped sites", source: "eia_860m", group: "Energy", description: "Capacity of the power sites mapped as resources (each type above its size threshold): not the total generating capacity." });
+  const landFields = LAND_KEYS.map((k) => F(`land_${k}`, LAND_LABEL[k], "pct", { unit: "占陆地面积", source: "cn_landcover", group: "地表", description: `${LAND_LABEL[k]}占陆地比例，按 EarthEnv 格网统计。`, lens: k === "forest" ? "forest" : k === "developed" ? "developed" : null }));
+  const energyField = F("energy_mw", "入图装机", "mw", { unit: "兆瓦", source: "cn_energy", group: "能源", description: "达到收录门槛的入图电厂装机容量。" });
   const states_ = makeLevel({
-    id: "states", label: "States", noun: "state",
+    id: "states", label: "省级行政区", noun: "state",
     rows: stateRows,
-    fields: [F("name", "State", "text", { group: "Name" }), ...econFields("acs_1yr"), ...rollupFields(), F("land_km2", "Land area", "km2", { unit: "km²", source: "census_gazetteer", group: "Land", derived: true }), ...landFields, energyField],
+    fields: [F("name", "省级行政区", "text", { group: "名称" }), ...econFields("cn_census"), ...rollupFields(), F("land_km2", "陆地面积", "km2", { unit: "km²", source: "cn_census", group: "地表", derived: true }), ...landFields, energyField],
     highlight: (rows) => ({ states: new Set(rows.map((r) => r.ref)) }),
     rowAtCell: (cell, byKey) => (owner[cell] >= 0 ? stateRows[owner[cell]] || null : null),
     focus: (row) => app.selectState(row.ref, { fly: true }),
@@ -202,15 +202,15 @@ export function buildData(app) {
   const metroRows = cities.map((c) => ({
     key: c.id, name: c.name, sub: (c.states || []).join("–"), level: "metros", ref: c,
     v: {
-      name: c.name, states: (c.states || []).join("–"), kind: c.metro === false ? "Micro" : "Metro",
+      name: c.name, states: (c.states || []).join("–"), kind: c.metro === false ? "城市" : "城市",
       ...econValues(c), ...rolled(roll.metros, c.id), energy_mw: mwByMetro.get(c.id) ?? 0,
     },
   }));
   const metroByCity = new Map(metroRows.map((r) => [r.ref, r]));
   const metros = makeLevel({
-    id: "metros", label: "Metros", noun: "metro",
+    id: "metros", label: "城市", noun: "metro",
     rows: metroRows,
-    fields: [F("name", "Metro", "text", { group: "Name" }), F("states", "States", "text", { group: "Name" }), F("kind", "Type", "text", { group: "Name", description: "Metropolitan (50,000+ urban core) or micropolitan area (OMB)." }), ...econFields("acs_1yr"), ...rollupFields(), F("land_km2", "Land area", "km2", { unit: "km²", source: "census_gazetteer", group: "Land", derived: true }), energyField],
+    fields: [F("name", "城市", "text", { group: "名称" }), F("states", "省级行政区", "text", { group: "名称" }), F("kind", "类型", "text", { group: "名称", description: "中国城市或地区统计单元。" }), ...econFields("cn_census"), ...rollupFields(), F("land_km2", "陆地面积", "km2", { unit: "km²", source: "cn_census", group: "地表", derived: true }), energyField],
     highlight: (rows, o = {}) => {
       const cells = new Set();
       for (const r of rows) for (const c of r.ref.footprint || [r.ref.cell]) cells.add(c);
@@ -241,12 +241,12 @@ export function buildData(app) {
     const rowByWorld = new Map(countyRows.map((r) => [r.ref, r]));
     // Counties smaller than a hex own no cell: counties.json `cell` (the hex nearest the county's centre) stands in.
     const cellsOfRow = (r) => countyCells.get(r.ref) || (Number.isInteger(r.v.cell) ? [r.v.cell] : []);
-    const fields = counties.fields.filter((f) => f.key !== "cbsa" && f.key !== "geoid" && f.key !== "cell").map((f) => ({
-      ...F(f.key, f.key === "name" ? "County" : f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOf(f.key) }),
+    const fields = counties.fields.filter((f) => f.key !== "cbsa" && f.key !== "geoid" && f.key !== "cell" && !["armed_forces", "armed_forces_pct", "mhlth", "loneliness"].includes(f.key)).map((f) => ({
+      ...F(f.key, f.key === "name" ? "县级行政区" : f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOf(f.key) }),
     }));
-    fields.splice(2, 0, F("metro", "Metro", "text", { group: "Name", description: "The metro or micro area the county belongs to (OMB), if it is on the map." }));
+    fields.splice(2, 0, F("metro", "城市", "text", { group: "名称", description: "本县所属城市。部分省直管县无对应城市。" }));
     counties_ = makeLevel({
-      id: "counties", label: "Counties", noun: "county",
+      id: "counties", label: "县级行政区", noun: "county",
       rows: countyRows, fields,
       highlight: (rows) => {
         const cells = new Set();
@@ -287,17 +287,17 @@ export function shortCounty(name) {
 }
 
 function groupOf(k) {
-  if (["population", "density", "median_age", "foreign_born", "growth"].includes(k)) return "People";
-  if (["income", "home_value", "poverty", "homeownership", "uninsured"].includes(k)) return "Prosperity";
-  if (["bachelors", "broadband"].includes(k)) return "Knowledge";
-  if (["commute"].includes(k)) return "Daily life";
-  if (["forest", "crop", "pasture", "developed", "land_km2"].includes(k)) return "Land";
-  if (["name", "state", "metro"].includes(k)) return "Name";
-  if (["faith", "faith_tradition"].includes(k)) return "Faith";
-  if (["amenities", "mhlth", "loneliness"].includes(k)) return "Wellbeing";
-  if (["disasters"].includes(k)) return "Hazards";
-  if (["veterans", "veterans_pct", "armed_forces", "armed_forces_pct"].includes(k)) return "Military";
-  return "Other";
+  if (["population", "density", "median_age", "foreign_born", "growth"].includes(k)) return "人口";
+  if (["income", "home_value", "poverty", "homeownership", "uninsured"].includes(k)) return "民生与住房";
+  if (["bachelors", "broadband"].includes(k)) return "教育与网络";
+  if (["commute"].includes(k)) return "通勤";
+  if (["forest", "crop", "pasture", "developed", "land_km2"].includes(k)) return "地表";
+  if (["name", "state", "metro"].includes(k)) return "名称";
+  if (["faith", "faith_tradition"].includes(k)) return "方言与文保";
+  if (["amenities", "mhlth", "loneliness"].includes(k)) return "宜居";
+  if (["disasters"].includes(k)) return "自然灾害";
+  if (["veterans", "veterans_pct", "armed_forces", "armed_forces_pct"].includes(k)) return "民族构成";
+  return "其他";
 }
 
 function makeLevel(def) {
@@ -323,7 +323,7 @@ function makeLevel(def) {
 // --- fields from files that load on demand ------------------------------------------------------------------------
 // extendData(data, names) loads the named files (military, districts, citizens) through app.loadData and adds their
 // columns to the levels once per data model. Missing files (null) add nothing. Returns the loaded files by name.
-const F4 = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Other", derived: !!o.derived });
+const F4 = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "其他", derived: !!o.derived });
 
 export async function extendData(data, names) {
   const app = data.app;
@@ -343,58 +343,39 @@ export async function extendData(data, names) {
   return files;
 }
 
-function extendMilitary(data, mil) {
+function extendMilitary(data, history) {
   const { states, metros } = data.levels;
-  const v = mil.vintage || {};
-  const instBy = (k) => {
-    const m = new Map();
-    for (const it of mil.installations || []) if (it[k]) m.set(it[k], (m.get(it[k]) || 0) + 1);
-    return m;
-  };
-  const byState = instBy("state"), byMetro = instBy("cbsa");
-  const src = { personnel: "dmdc_personnel", spending: "oldcc_spending" };
-  states.addFields([
-    F4("mil_active", "Active-duty troops", "int", { unit: "people, by duty state", source: src.personnel, group: "Military", description: `Active-duty personnel of all services incl. Coast Guard, by duty state (${v.personnel || "DMDC"}). Excludes most deployed and temporary-duty personnel.` }),
-    F4("mil_guard_reserve", "Guard & Reserve", "int", { unit: "people", source: src.personnel, group: "Military", description: `National Guard and Reserve members by state (${v.personnel || "DMDC"}).` }),
-    F4("mil_civilian", "DoD civilians", "int", { unit: "people", source: src.personnel, group: "Military", description: `Civilian Defense Department employees by duty state (${v.personnel || "DMDC"}).` }),
-    F4("def_spending", "Defense spending", "money", { unit: "$ per year", source: src.spending, group: "Military", description: `Defense contracts, grants and payroll in the state (${v.spending || "OLDCC"}). Contracts follow the place of performance, not where bases are.` }),
-    F4("def_per_resident", "Defense $ per resident", "usd", { unit: "$ per resident", source: src.spending, group: "Military", description: `Defense spending ÷ residents, as published by OLDCC (${v.spending || "OLDCC"}).` }),
-    F4("def_pct_gdp", "Defense share of GDP", "pct", { unit: "of state GDP", source: src.spending, group: "Military", description: `Defense spending ÷ state GDP, as published by OLDCC (${v.spending || "OLDCC"}).` }),
-    F4("installations", "Installations", "int", { unit: "MIRTA sites", source: "mirta", group: "Military", description: `Active, semi-active and caretaker DoD installations in the state (${v.installations || "MIRTA"}), by the state MIRTA files them under. Sizes are not comparable: a site can be an office or a training range.` }),
-  ]);
+  const field = (key, label, format = "int") => F4(key, label, format, {
+    source: "cn_history", group: "历史遗迹",
+  });
+  states.addFields([field("historic_cities", "国家历史文化名城"), field("protected_sites", "全国重点文物保护单位"), field("installations", "入图历史遗迹")]);
   for (const r of states.rows) {
-    const s = mil.states?.[r.key];
-    const p = s?.personnel, sp = s?.spending;
-    Object.assign(r.v, {
-      mil_active: p?.active?.total ?? null, mil_guard_reserve: p?.guard_reserve?.total ?? null, mil_civilian: p?.civilian?.total ?? null,
-      def_spending: sp?.total ?? null, def_per_resident: sp?.per_resident ?? null, def_pct_gdp: sp?.pct_gdp ?? null,
-      installations: s ? byState.get(r.key) || 0 : null,
-    });
+    const entry = history.states?.[r.key];
+    r.v.historic_cities = entry?.historic_cities ?? null;
+    r.v.protected_sites = entry?.protected_sites ?? null;
+    r.v.installations = entry?.site_count ?? null;
   }
-  metros.addFields([
-    F4("encampment", "Garrison", "text", { source: "mirta", group: "Military", description: `Fortress or garrison when the metro passes the Encampment rule; blank otherwise. ${mil.rules?.encampment || mil.rule || ""}` }),
-    F4("installations", "Installations", "int", { unit: "MIRTA sites", source: "mirta", group: "Military", description: `DoD installations (MIRTA) whose point lies in the metro's member counties (${v.installations || "MIRTA"}). Sizes are not comparable.` }),
-  ]);
+  metros.addFields([field("encampment", "古迹等级", "text"), field("installations", "入图历史遗迹")]);
   for (const r of metros.rows) {
-    const c = mil.cities?.[r.key];
-    r.v.encampment = c ? (c.tier === "fortress" ? "Fortress" : "Garrison") + (c.naval ? " (naval)" : "") : null;
-    r.v.installations = byMetro.get(r.key) || 0;
+    const city = history.cities?.[r.key];
+    r.v.encampment = city ? (city.tier === "fortress" ? "雄关" : "古迹城市") : null;
+    r.v.installations = history.installations.filter((site) => site.cbsa === r.key).length;
   }
 }
 
 function extendDistricts(data, d) {
   const { metros, counties } = data.levels;
   const cat = new Map((d.catalog || []).map((c) => [c.id, c]));
-  const vint = d.vintage || "BLS QCEW";
-  const lb = (x) => (x?.lower_bound ? " (at least)" : "");
+  const vint = d.vintage || "七普就业与公开依据";
+  const lb = (x) => (x?.lower_bound ? "（下限）" : "");
   metros.addFields([
-    F4("city_type", "City type", "text", { source: "bls_qcew", group: "Districts", description: `The city's badge: named after its strongest district, by its speciality when one is at least 3× the national share of jobs (${vint}). Blank: no district passes (a diversified economy).` }),
-    F4("districts", "Districts", "text", { source: "bls_qcew", group: "Districts", description: `Industry districts the metro qualifies for, strongest first. ${d.rule?.text || ""}` }),
-    F4("n_districts", "Number of districts", "int", { source: "bls_qcew", group: "Districts", description: "How many districts pass the rule (up to 5)." }),
-    F4("qcew_jobs", "Jobs (QCEW)", "int", { unit: "covered jobs, where the employer is", source: "bls_qcew", group: "Districts", description: `Annual average covered jobs, all ownerships, summed over member counties (${vint}). Counted where the employer is, unlike the ACS figures (where people live).` }),
-    F4("qcew_pay", "Average pay (QCEW)", "usd", { unit: "$ per job per year", source: "bls_qcew", group: "Districts", description: `Average annual pay per covered job (${vint}).` }),
-    F4("top_industry", "Most specialised industry", "text", { source: "bls_qcew", group: "Districts", description: "The detailed industry (of those this project fetches) with the highest location quotient and at least 1,000 jobs." }),
-    F4("top_lq", "Its location quotient", "lq", { unit: "× the national share of jobs", source: "bls_qcew", group: "Districts", description: "Location quotient of the most specialised industry: its share of the metro's jobs ÷ its share of US jobs. A lower bound where BLS withheld some counties." }),
+    F4("city_type", "城市类型", "text", { source: "cn_economy", group: "城市区块", description: `按优势行业或公开依据授予的城市徽章（${vint}）。` }),
+    F4("districts", "城市区块", "text", { source: "cn_economy", group: "城市区块", description: `本市获授区块。 ${d.rule?.text || ""}` }),
+    F4("n_districts", "区块数量", "int", { source: "cn_economy", group: "城市区块", description: "本市获授区块数。" }),
+    F4("qcew_jobs", "统计就业人数", "int", { unit: "统计就业岗位", source: "cn_economy", group: "城市区块", description: `纳入区块统计的就业人数（${vint}）。` }),
+    F4("qcew_pay", "平均年薪", "usd", { unit: "元/人·年", source: "cn_economy", group: "城市区块", description: `统计覆盖岗位的平均年薪（${vint}）。` }),
+    F4("top_industry", "优势行业", "text", { source: "cn_economy", group: "城市区块", description: "达到就业门槛且区位商最高的行业。" }),
+    F4("top_lq", "优势行业区位商", "lq", { unit: "倍于全国就业占比", source: "cn_economy", group: "城市区块", description: "优势行业就业占比 ÷ 全国同业就业占比。" }),
   ]);
   for (const r of metros.rows) {
     const c = d.cities?.[r.key];
@@ -410,8 +391,8 @@ function extendDistricts(data, d) {
   }
   if (counties && d.counties) {
     counties.addFields([
-      F4("districts", "Districts", "text", { source: "bls_qcew", group: "Districts", description: `Industry districts the county qualifies for, strongest first (${vint}). ${d.rule?.county_note || ""}` }),
-      F4("qcew_jobs", "Jobs (QCEW)", "int", { unit: "covered jobs, where the employer is", source: "bls_qcew", group: "Districts", description: `Annual average covered jobs, all ownerships (${vint}).` }),
+      F4("districts", "城市区块", "text", { source: "cn_economy", group: "城市区块", description: `本县获授区块（${vint}）。 ${d.rule?.county_note || ""}` }),
+      F4("qcew_jobs", "统计就业人数", "int", { unit: "统计就业岗位", source: "cn_economy", group: "城市区块", description: `纳入统计的就业人数（${vint}）。` }),
     ]);
     for (const r of counties.rows) {
       const c = d.counties[r.key];
@@ -423,28 +404,27 @@ function extendDistricts(data, d) {
 
 // Citizens: a few telling shares of each ACS row (the City View draws the whole mix as person icons).
 const CZ = [
-  ["workforce", "executive", "Executives & managers"], ["workforce", "engineer", "Engineers & scientists"], ["workforce", "healer", "Health workers"],
-  ["workforce", "service", "Service workers"], ["workforce", "farmer", "Farmers & foresters"], ["workforce", "builder", "Builders & repairers"],
-  ["workforce", "maker", "Factory & transport workers"],
-  ["age", "child", "Children"], ["age", "young", "Young adults"], ["age", "elder", "Elders 65+"],
-  ["commute", "drove_alone", "Drive alone"], ["commute", "transit", "Public transit"], ["commute", "walk", "Walk to work"], ["commute", "home", "Work from home"],
-  ["education", "graduate", "Graduate degrees"],
-  ["nativity", "born_in_state", "Born in the state"], ["nativity", "foreign_born", "Born abroad (1-yr)"],
+  ["workforce", "executive", "管理人员"], ["workforce", "engineer", "工程与科研"], ["workforce", "healer", "医疗卫生"],
+  ["workforce", "service", "服务人员"], ["workforce", "farmer", "农林牧渔"], ["workforce", "builder", "建筑与维修"],
+  ["workforce", "maker", "生产与运输"],
+  ["age", "child", "未成年人"], ["age", "young", "青年"], ["age", "elder", "65 岁及以上"],
+  ["commute", "drove_alone", "独自驾车"], ["commute", "transit", "公共交通"], ["commute", "walk", "步行通勤"], ["commute", "home", "居家办公"],
+  ["education", "graduate", "研究生及以上"],
+  ["nativity", "born_in_state", "本地户籍"], ["nativity", "foreign_born", "省外流入"],
 ];
 function extendCitizens(data, cz) {
   const { metros } = data.levels;
-  const vint = cz.vintage || "ACS 1-year";
+  const vint = cz.vintage || "公开人口与经济统计";
   const label = new Map(Object.entries(cz.groups || {}).flatMap(([row, list]) => list.map((g) => [`${row}.${g.key}`, g.label])));
-  const rowDesc = cz.rows || {};
-  const grp = { workforce: "Citizens: work", age: "Citizens: age", commute: "Citizens: commute", education: "Citizens: education", nativity: "Citizens: origin" };
+  const grp = { workforce: "市民 · 就业", age: "市民 · 年龄", commute: "市民 · 通勤", education: "市民 · 教育", nativity: "市民 · 出生地" };
   metros.addFields([
-    ...CZ.map(([row, key, lbl]) => F4(`cz_${key}`, lbl, "pct", {
-      unit: `share of ${(rowDesc[row] || row).toLowerCase()}`, source: "acs_1yr", group: grp[row],
-      description: `${label.get(`${row}.${key}`) || lbl}: share of ${(rowDesc[row] || row).toLowerCase()} (${vint}). Blank where Census left the area out of that table.${row === "commute" ? " Shares of workers, not of all residents." : ""}`,
+    ...CZ.map(([row, key, lbl]) => F4(`cz_${key}`, label.get(`${row}.${key}`) || lbl, "pct", {
+      unit: "占比", source: "cn_census", group: grp[row],
+      description: `${label.get(`${row}.${key}`) || lbl} · ${vint}。缺测留空。`,
     })),
-    F4("cz_median_age", "Median age (1-yr)", "years", { unit: "years", source: "acs_1yr", group: grp.age, description: `Median age of residents, ACS B01002 (${vint}): the area's own median, unlike the county roll-up.` }),
-    F4("cz_degree", "Bachelor's or more (1-yr)", "pct", { unit: "of adults 25+", source: "acs_1yr", group: grp.education, description: `Adults 25+ with a bachelor's degree or higher (${vint}, C15003).` }),
-    F4("cz_specialist", "Most over-represented citizen", "text", { source: "acs_1yr", group: "Citizens", description: `The category most over-represented against the national share (at least 1.5×). ${cz.rule?.text || ""}` }),
+    F4("cz_median_age", "年龄中位数", "岁", { unit: "岁", source: "cn_census", group: grp.age, description: `本市居民年龄中位数（${vint}）。` }),
+    F4("cz_degree", "本科及以上", "pct", { unit: "占 25 岁及以上人口", source: "cn_census", group: grp.education, description: `25 岁及以上人口中本科及以上教育占比（${vint}）。` }),
+    F4("cz_specialist", "代表性人群", "text", { source: "cn_census", group: "市民", description: `相对全国占比差异最大的代表性人群（至少 1.5 倍）。 ${cz.rule?.text || ""}` }),
   ]);
   for (const r of metros.rows) {
     const c = cz.cities?.[r.key];
@@ -452,7 +432,7 @@ function extendCitizens(data, cz) {
     r.v.cz_median_age = c?.age?.median ?? null;
     r.v.cz_degree = c?.education?.bachelors_plus ?? null;
     const sp = (c?.specialists || []).find((s) => s.ratio >= 1);
-    r.v.cz_specialist = sp ? `${label.get(`${sp.row}.${sp.key}`) || sp.key} ×${sp.ratio.toFixed(1)}${c.reliable === false ? " (micro: rough)" : ""}` : null;
+    r.v.cz_specialist = sp ? `${label.get(`${sp.row}.${sp.key}`) || sp.key} ×${sp.ratio.toFixed(1)}${c.reliable === false ? "（估算）" : ""}` : null;
   }
 }
 

@@ -38,6 +38,35 @@ export const DEFAULT_TABLES = {
   ],
 };
 
+const TERRAIN_LABELS = {
+  water: [
+    ["陆地", "依据省级与周边陆地边界的七点采样判定，低于海平面的潮汐水域保留水域类别。"],
+    ["深海", "水深超过 200 米，且与陆地地格不相邻。"],
+    ["近海", "与陆地地格相邻，或平均水深不超过 200 米。"],
+    ["湖泊", "依据 Natural Earth 湖泊边界、高程和格网采样判定内陆水域。"],
+  ],
+  relief: [
+    ["平地", "格内高程标准差小于 85 米。"],
+    ["丘陵", "格内高程标准差达到 85 米。"],
+    ["山地", "格内高程标准差达到 240 米，或在青藏高原之外平均高程达到 3,200 米。"],
+    ["高峰", "平均高程至少 2,600 米，且标准差达到 420 米；或均值至少 5,000 米且标准差达到 220 米。"],
+  ],
+  cover: [
+    ["无覆盖数据", "水域、境外地格或缺少有效地表覆盖样本。"],
+    ["落叶林", "林地占比最大，且以落叶林为主。"],
+    ["针叶林", "林地占比最大，且以常绿林为主。"],
+    ["混交林", "林地占比最大，且以混交林为主。"],
+    ["灌丛与荒漠", "以灌丛和疏生植被覆盖为主。"],
+    ["草地", "以草本植被和开放绿地为主。"],
+    ["牧草地", "以人工牧草地为主。"],
+    ["耕地", "以农作物地表为主。"],
+    ["湿地", "以木本或草本湿地覆盖为主。"],
+    ["建设用地", "建设用地至少占地格陆地的 30%。"],
+    ["裸地", "以裸岩、沙地等裸地为主。"],
+    ["冰雪", "以常年冰雪为主。"],
+  ],
+};
+
 // Cover ids (fixed by the data contract).
 export const COVER = {
   NONE: 0, DECIDUOUS: 1, EVERGREEN: 2, MIXED: 3, SCRUB: 4, GRASS: 5, PASTURE: 6, CROP: 7, WETLAND: 8, URBAN: 9,
@@ -50,7 +79,10 @@ export function resolveTables(tables) {
   for (const key of ["water", "relief", "cover"]) {
     const byId = new Map(DEFAULT_TABLES[key].map((t) => [t.id, { ...t }]));
     for (const t of tables?.[key] || []) byId.set(t.id, { ...(byId.get(t.id) || {}), ...t });
-    out[key] = [...byId.values()].sort((a, b) => a.id - b.id);
+    out[key] = [...byId.values()].sort((a, b) => a.id - b.id).map((item) => {
+      const labels = TERRAIN_LABELS[key][item.id];
+      return labels ? { ...item, name: labels[0], rule: labels[1] } : item;
+    });
   }
   return out;
 }

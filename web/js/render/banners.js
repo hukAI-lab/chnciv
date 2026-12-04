@@ -24,8 +24,8 @@ import { compact, popShort } from "../ext/cityView/fmt.js"; // format.js plus a 
 import { isCapital } from "../world.js";
 import { cityIsDot } from "./art/city.js";
 
-const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
-const SANS = "-apple-system, system-ui, sans-serif";
+const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif';
+const SANS = '-apple-system, system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif';
 
 // Two layouts: the full plate, and a compact one for the national view where plates crowd each other.
 const LAYOUTS = {

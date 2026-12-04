@@ -1,8 +1,8 @@
-// Commerce advisor ("Master of Trade"): FAF5 freight routes between zones (trade.json), the busiest ports and airports
+// Commerce advisor ("商贸顾问"): FAF5 freight routes between zones (trade.json), the busiest ports and airports
 // and the road and rail network (infrastructure.json).
 import { esc, fin, el as mk, withAlpha } from "../core/util.js";
 import { int, pct, money, count3, signedPct } from "../core/fmt.js";
-import { barList, shareBar, stackedBars, swatchLegend, sizeLegend } from "../core/charts.js";
+import { barList, shareBar, swatchLegend, sizeLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { section, tiles, segmented, sourcesHtml } from "../core/view.js";
 import { frameBox, focusPoint } from "../core/frame.js";
@@ -11,13 +11,12 @@ import { frameBox, focusPoint } from "../core/frame.js";
 // dark copper pipeline drawn dashed).
 const MODE_COLOR = { truck: "#d9a457", rail: "#a3acb8", water: "#4f9ad6", air: "#c9a0e0", multiple: "#8fcbb8", pipeline: "#b0703e", other: "#9a9aa8" };
 const PORT_COLOR = "#4f9ad6", AIR_COLOR = "#e6cf86";
-const MUSD = 1e6; // trade.json values are million dollars
 
 export async function mount(ctx) {
   const { app, el, link, data } = ctx;
   const [trade, infra] = await Promise.all([app.loadData("trade"), app.loadData("infrastructure")]);
   if (!trade && !infra) {
-    el.innerHTML = `<p class="adv-empty pad">trade.json and infrastructure.json are not built, so the Master of Trade has nothing to report.</p>`;
+    el.innerHTML = `<p class="adv-empty pad">暂无交通与货运数据。</p>`;
     return {};
   }
   const grid = app.w.grid;
@@ -26,13 +25,13 @@ export async function mount(ctx) {
   let zoneOfCity = null;
 
   // --- headline -------------------------------------------------------------------------------------------------
-  const nm = trade?.national_musd || {};
+  const routeTotal = trade?.routes?.reduce((total, route) => total + route.value_cny, 0);
   const topPort = infra?.ports?.[0], topAir = infra?.airports?.[0];
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: "Domestic freight", value: fin(nm.domestic) ? money(nm.domestic * MUSD) : "–", sub: `${esc(trade?.vintage || "FAF")} · by value` },
-    { label: "Busiest port", value: topPort ? `${count3(topPort.tons)} t` : "–", sub: topPort ? topPort.name : "" },
-    { label: "Busiest airport", value: topAir ? count3(topAir.enplanements) : "–", sub: topAir ? `${topAir.id} boardings ${topAir.year}` : "" },
-  ]) + (trade ? `<p class="adv-callout">Freight values are model estimates from the Freight Analysis Framework, in current dollars: what moves between places, not what each place produces. Imports ${money(nm.import * MUSD)} and exports ${money(nm.export * MUSD)} are counted separately.</p>` : ""));
+    { label: "40 条廊道货值", value: money(routeTotal), sub: `${esc(trade?.vintage || "")} · 按货值` },
+    { label: "吞吐量最高港口", value: topPort ? `${count3(topPort.cargo_tonnes)} 吨` : "–", sub: topPort ? topPort.name : "" },
+    { label: "客运量最高机场", value: topAir ? count3(topAir.passengers) : "–", sub: topAir ? `${topAir.id} 人次 · ${topAir.year}` : "" },
+  ]));
 
   // --- trade routes ---------------------------------------------------------------------------------------------
   let routes = [], zoneById = new Map(), routeCells = new Map(), overlayOff = null;
@@ -49,15 +48,15 @@ export async function mount(ctx) {
       return { ...r, key: `${r.a}-${r.b}`, label: `${zName(r.a)} ⇄ ${zName(r.b)}`, pts, path2d: smoothPath(pts) };
     });
     routes.forEach((r) => { for (const c of r.path || []) { if (!routeCells.has(c)) routeCells.set(c, []); routeCells.get(c).push(r); } });
-    for (const list of routeCells.values()) list.sort((a, b) => b.value_musd - a.value_musd);
-    const vMax = Math.max(1, ...routes.map((r) => r.value_musd));
+    for (const list of routeCells.values()) list.sort((a, b) => b.value_cny - a.value_cny);
+    const vMax = Math.max(1, ...routes.map((r) => r.value_cny));
 
-    const rBody = section(el, { title: "Trade routes", kicker: esc(trade.vintage || ""), note: `${esc(trade.rule || "")}` });
+    const rBody = section(el, { title: "货运廊道", kicker: esc(trade.vintage || ""), note: `${esc(trade.rule || "")}` });
     // Mode mix of the routes, value-weighted.
     const modeTot = {};
-    for (const r of routes) for (const [m, s] of Object.entries(r.modes || {})) modeTot[m] = (modeTot[m] || 0) + (s || 0) * r.value_musd;
-    const modeParts = (trade.modes || []).map((m) => ({ key: m.id, label: m.name, value: modeTot[m.id] || 0, color: MODE_COLOR[m.id] || "#999", text: money((modeTot[m.id] || 0) * MUSD) })).filter((p) => p.value > 0);
-    rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">How the ${routes.length} routes' freight moves (by value)</h4>`);
+    for (const r of routes) for (const [m, s] of Object.entries(r.modes || {})) modeTot[m] = (modeTot[m] || 0) + (s || 0) * r.value_cny;
+    const modeParts = (trade.modes || []).map((m) => ({ key: m.id, label: m.name, value: modeTot[m.id] || 0, color: MODE_COLOR[m.id] || "#999", text: money((modeTot[m.id] || 0)) })).filter((p) => p.value > 0);
+    rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${routes.length} 条廊道的运输方式（按货值）</h4>`);
     const modeBar = shareBar(rBody, {
       parts: modeParts,
       onHover: (p) => { api.modeHot = p ? p.key : null; redraw(); },
@@ -72,7 +71,7 @@ export async function mount(ctx) {
     const rHost = mk("div");
     rBody.appendChild(rHost);
     rBody.appendChild(rDetail);
-    rBody.insertAdjacentHTML("beforeend", `<p class="adv-note">${esc(trade.path_note || "")} Line width follows value; colour, the main mode (pipeline dashed).</p>${swatchLegend((trade.modes || []).filter((m) => modeTot[m.id] > 0).map((m) => ({ label: m.name, color: MODE_COLOR[m.id] })))}`);
+    rBody.insertAdjacentHTML("beforeend", `<p class="adv-note">${esc(trade.path_note || "")} 线宽表示货值，颜色表示主要运输方式，管道用虚线表示。</p>${swatchLegend((trade.modes || []).filter((m) => modeTot[m.id] > 0).map((m) => ({ label: m.name, color: MODE_COLOR[m.id] })))}`);
 
     const routeHighlight = (r) => {
       const za = zoneById.get(r.a), zb = zoneById.get(r.b);
@@ -89,9 +88,9 @@ export async function mount(ctx) {
       const vis = visibleRoutes();
       rHost.innerHTML = "";
       routeBars = barList(rHost, {
-        rank: !st.mode && !st.zone, ariaLabel: "Largest freight routes", max: vMax,
+        rank: !st.mode && !st.zone, ariaLabel: "主要省际货运廊道", max: vMax,
         rows: vis.map((r) => ({
-          key: r.key, label: r.label, value: r.value_musd, text: money(r.value_musd * MUSD), color: MODE_COLOR[r.top_mode],
+          key: r.key, label: r.label, value: r.value_cny, text: money(r.value_cny), color: MODE_COLOR[r.top_mode],
           sub: `${modeName.get(r.top_mode) || r.top_mode} · ${comm[r.top_commodity] || "–"}`, full: `#${r.rank} ${zoneById.get(r.a)?.name || r.a} ⇄ ${zoneById.get(r.b)?.name || r.b}`,
         })),
         selected: st.route?.key,
@@ -102,9 +101,9 @@ export async function mount(ctx) {
         },
         onClick: (row) => selectRoute(routes.find((x) => x.key === row.key)),
       });
-      fRow.innerHTML = (st.mode ? `<span class="adv-fchip">Mode: <b>${esc(modeName.get(st.mode) || st.mode)}</b><button type="button" data-clear-mode aria-label="Clear the mode filter">✕</button></span>` : "")
-        + (st.zone ? `<span class="adv-fchip">Zone: <b>${esc(zName(st.zone))}</b> · ${vis.length} routes<button type="button" data-clear-zone aria-label="Clear the zone filter">✕</button></span>` : "");
-      if (!vis.length) rHost.innerHTML = `<p class="adv-empty">None of the ${routes.length} largest routes${st.zone ? " touches this zone" : ""}${st.mode ? " goes mainly by this mode" : ""}.</p>`;
+      fRow.innerHTML = (st.mode ? `<span class="adv-fchip">运输方式：<b>${esc(modeName.get(st.mode) || st.mode)}</b><button type="button" data-clear-mode aria-label="清除运输方式筛选">✕</button></span>` : "")
+        + (st.zone ? `<span class="adv-fchip">物流区：<b>${esc(zName(st.zone))}</b> · ${vis.length} 条廊道<button type="button" data-clear-zone aria-label="清除物流区筛选">✕</button></span>` : "");
+      if (!vis.length) rHost.innerHTML = `<p class="adv-empty">暂无符合筛选条件的廊道。</p>`;
       modeBar.setSelected(st.mode);
       redraw();
     };
@@ -141,19 +140,19 @@ export async function mount(ctx) {
       rDetail.innerHTML = `<div class="adv-card-detail">
         <h4 class="adv-h4">#${r.rank} ${esc(zoneById.get(r.a)?.name || r.a)} ⇄ ${esc(zoneById.get(r.b)?.name || r.b)}</h4>
         ${tiles([
-          { label: "Value", value: money(r.value_musd * MUSD), sub: "both directions" },
-          { label: "Weight", value: `${count3(r.tons_k * 1000)} t`, sub: "short tons" },
-          { label: "Distance", value: `${int(r.dist_km)} km`, sub: `${count3(r.tmiles_m * 1e6)} ton-miles` },
+          { label: "数值", value: money(r.value_cny), sub: "双向合计" },
+          { label: "货运量", value: `${count3(r.tonnes)} 吨`, sub: "" },
+          { label: "里程", value: `${int(r.dist_km)} km`, sub: "" },
         ])}
-        <p class="adv-note"><b>By mode:</b> ${parts.map(([m, s]) => `${esc(modeName.get(m) || m)} ${pct(s)}`).join(" · ")}. <b>Largest commodity:</b> ${esc(comm[r.top_commodity] || "–")} (among each zone pair's top five).</p>
-        <button type="button" class="adv-mini" data-unpin>Close</button></div>`;
+        <p class="adv-note"><b>运输方式：</b> ${parts.map(([m, s]) => `${esc(modeName.get(m) || m)} ${pct(s)}`).join(" · ")}. <b>主要货物：</b> ${esc(comm[r.top_commodity] || "–")}。</p>
+        <button type="button" class="adv-mini" data-unpin>关闭</button></div>`;
       rDetail.querySelector("[data-unpin]").addEventListener("click", () => selectRoute(st.route));
     }
 
     // Zones table.
     const zBody = section(el, {
-      title: "Freight zones",
-      note: "FAF splits the country into metro areas and the rest of each state. Value of freight that starts or ends in each zone (domestic), plus its trade with other countries. Hover to outline a zone's cities; click to see its routes and partners.",
+      title: "省级物流区",
+      note: "展示省级物流区及货运往来。悬停高亮区域，点击查看廊道和往来地区。",
     });
     const zoneHighlight = (z) => {
       const cells = new Set();
@@ -162,14 +161,15 @@ export async function mount(ctx) {
       return { cells, cities: z.anchor?.city ? new Set([z.anchor.city]) : undefined, label: z.name };
     };
     const zones = (trade.zones || []).map((z) => ({ ...z, key: z.id }));
+    const foreignTotal = (z) => fin(z.totals_cny?.import) && fin(z.totals_cny?.export) ? z.totals_cny.import + z.totals_cny.export : null;
     zTable = createTable(zBody, {
-      caption: "FAF freight zones", rank: true, maxHeight: 260, search: "Search zones",
+      caption: "省级物流区", rank: true, maxHeight: 260, search: "搜索物流区",
       searchText: (z) => `${z.name} ${(z.states || []).join(" ")}`,
       columns: [
-        { key: "name", label: "Zone", align: "l", width: "minmax(0,1.9fr)", value: (z) => z.short || z.name, html: (z) => `${esc(z.short || z.name)} <span class="sub">${esc((z.states || []).join("–"))}</span>`, tip: (z) => z.name },
-        { key: "within", label: "Within", value: (z) => z.totals_musd?.within, text: (z) => money((z.totals_musd?.within ?? NaN) * MUSD), title: "Freight that starts and ends inside the zone" },
-        { key: "other", label: "To & from zones", short: "To & from other zones", value: (z) => z.totals_musd?.other_zones, text: (z) => money((z.totals_musd?.other_zones ?? NaN) * MUSD), bar: { max: Math.max(...zones.map((z) => z.totals_musd?.other_zones || 0), 1), color: "rgba(47,164,184,.3)" } },
-        { key: "foreign", label: "Imports + exports", short: "Foreign trade", value: (z) => (z.totals_musd ? (z.totals_musd.import || 0) + (z.totals_musd.export || 0) : null), text: (z) => (z.totals_musd ? money(((z.totals_musd.import || 0) + (z.totals_musd.export || 0)) * MUSD) : "–"), hideBelow: 380 },
+        { key: "name", label: "物流区", align: "l", width: "minmax(0,1.9fr)", value: (z) => z.short || z.name, html: (z) => `${esc(z.short || z.name)} <span class="sub">${esc((z.states || []).join("–"))}</span>`, tip: (z) => z.name },
+        { key: "within", label: "区内", value: (z) => z.totals_cny?.within, text: (z) => money((z.totals_cny?.within ?? NaN)), title: "起讫点均在本区" },
+        { key: "other", label: "区际货运", short: "与其他物流区往来", value: (z) => z.totals_cny?.other_zones, text: (z) => money((z.totals_cny?.other_zones ?? NaN)), bar: { max: Math.max(...zones.map((z) => z.totals_cny?.other_zones || 0), 1), color: "rgba(47,164,184,.3)" } },
+        { key: "foreign", label: "进出口合计", short: "外贸", value: (z) => foreignTotal(z), text: (z) => money(foreignTotal(z)), hideBelow: 380 },
       ],
       rows: zones, sort: { key: "other", dir: "desc" },
       onHover: (z) => link.hover(z ? zoneHighlight(z) : null),
@@ -181,11 +181,11 @@ export async function mount(ctx) {
       const z = st.zone ? zoneById.get(st.zone) : null;
       if (!z) { zDetail.innerHTML = ""; return; }
       zDetail.innerHTML = `<div class="adv-card-detail"><h4 class="adv-h4">${esc(z.name)}</h4>
-        <p class="adv-note">${z.kind === "rest_of_state" ? "The rest of the state outside its FAF metro zones. " : ""}${int(z.counties)} counties on the map · cities: ${(z.cities || []).slice(0, 6).map((id) => esc(metros.byKey.get(id)?.name || id)).join(", ") || "none on the map"}${(z.cities || []).length > 6 ? "…" : ""}</p>
-        <h4 class="adv-h4">Top partners (any state)</h4><div class="adv-zp"></div></div>`;
+        <p class="adv-note">${int(z.counties)} 个县级行政区 · 城市： ${(z.cities || []).slice(0, 6).map((id) => esc(metros.byKey.get(id)?.name || id)).join(", ") || "暂无入图城市"}${(z.cities || []).length > 6 ? "…" : ""}</p>
+        <h4 class="adv-h4">主要往来地区</h4><div class="adv-zp"></div></div>`;
       barList(zDetail.querySelector(".adv-zp"), {
-        compact: true, ariaLabel: "Top partner zones",
-        rows: (z.partners || []).map(([id, v, m]) => ({ key: id, label: zoneById.get(id)?.name || `Zone ${id} (off the map)`, value: v, text: money(v * MUSD), sub: modeName.get(m) || m, color: MODE_COLOR[m] })),
+        compact: true, ariaLabel: "主要往来物流区",
+        rows: (z.partners || []).map(([id, v, m]) => ({ key: id, label: zoneById.get(id)?.name || `物流区 ${id}`, value: v, text: money(v), sub: modeName.get(m) || m, color: MODE_COLOR[m] })),
         onHover: (row) => { const pz = row ? zoneById.get(row.key) : null; link.hover(pz ? zoneHighlight(pz) : null); },
         onClick: (row) => { if (zoneById.has(row.key)) setZone(row.key); },
       });
@@ -207,7 +207,7 @@ export async function mount(ctx) {
         if (!tradeLayerOn()) {
           for (const r of vis) {
             if (r === hot) continue;
-            const wpx = 1.2 + 4.5 * Math.sqrt(r.value_musd / vMax);
+            const wpx = 1.2 + 4.5 * Math.sqrt(r.value_cny / vMax);
             const faded = api.modeHot && r.top_mode !== api.modeHot;
             ctx2.setLineDash(r.top_mode === "pipeline" ? [6 / s, 4 / s] : []);
             ctx2.strokeStyle = "rgba(10,8,4,.55)";
@@ -220,7 +220,7 @@ export async function mount(ctx) {
         }
         if (hot) {
           ctx2.setLineDash([]);
-          const wpx = 2.5 + 5 * Math.sqrt(hot.value_musd / vMax);
+          const wpx = 2.5 + 5 * Math.sqrt(hot.value_cny / vMax);
           ctx2.strokeStyle = "rgba(10,8,4,.9)";
           ctx2.lineWidth = (wpx + 4) / s;
           ctx2.stroke(hot.path2d);
@@ -259,26 +259,25 @@ export async function mount(ctx) {
   let portBars = null, airBars = null, portBubbles = null, airBubbles = null;
   if (infra) {
     const v = infra.vintage || {};
-    const pBody = section(el, { title: "Ports", kicker: esc(v.ports || ""), note: `${esc(infra.rules?.ports || "")} Bars split each port's tonnage into domestic, imports and exports.` });
+    const pBody = section(el, { title: "港口", kicker: esc(v.ports || ""), note: `${esc(infra.rules?.ports || "")} 柱长表示港口货物吞吐量。` });
     const ports = (infra.ports || []).map((p) => ({ ...p, key: `p${p.id}` }));
-    const PK = [{ key: "domestic", label: "Domestic", color: "#8fcbb8" }, { key: "imports", label: "Imports", color: "#4f9ad6" }, { key: "exports", label: "Exports", color: "#d9a457" }];
     const portHover = (p) => {
       link.hover(p ? { cells: new Set(p.cell != null ? [p.cell] : []), label: p.name } : null);
       portBubbles?.setHot(p ? p.key : null);
     };
-    portBars = stackedBars(pBody, {
-      rows: ports.slice(0, 15).map((p) => ({ key: p.key, label: p.name, sub: p.state, parts: { domestic: p.domestic, imports: p.imports, exports: p.exports }, total: p.tons, text: `${count3(p.tons)} t` })),
-      keys: PK, fmt: (x) => `${count3(x)} t`, ariaLabel: "Busiest ports by tonnage",
-      onHover: (x) => portHover(x ? ports.find((p) => p.key === x.row.key) : null),
-      onClick: (x) => flyTo(ports.find((p) => p.key === x.row.key)),
+    portBars = barList(pBody, {
+      rows: ports.slice(0, 15).map((p) => ({ key: p.key, label: p.name, sub: p.state, value: p.cargo_tonnes, color: PORT_COLOR, text: `${count3(p.cargo_tonnes)} 吨` })),
+      rank: true, ariaLabel: "主要港口货物吞吐量",
+      onHover: (r) => portHover(r ? ports.find((p) => p.key === r.key) : null),
+      onClick: (r) => flyTo(ports.find((p) => p.key === r.key)),
     });
-    pBody.insertAdjacentHTML("beforeend", swatchLegend(PK) + `<p class="adv-note">Top 15 of ${int(ports.length)} principal ports in the lower 48 (short tons).</p>`);
+    pBody.insertAdjacentHTML("beforeend", `<p class="adv-note">入图 ${int(ports.length)} 个主要港口，此处显示吞吐量前 15 名。</p>`);
 
-    const aBody = section(el, { title: "Airports", kicker: esc(v.airports || ""), note: esc(infra.rules?.airports || "") });
+    const aBody = section(el, { title: "机场", kicker: esc(v.airports || ""), note: esc(infra.rules?.airports || "") });
     const airports = (infra.airports || []).map((a) => ({ ...a, key: `a${a.id}` }));
     let aMode = "pax";
     const aHost = mk("div");
-    segmented(aBody, { label: "Rank by", value: aMode, options: [{ value: "pax", label: "Passengers" }, { value: "cargo", label: "Cargo" }], onChange: (x) => { aMode = x; drawAir(); } });
+    segmented(aBody, { label: "排序依据", value: aMode, options: [{ value: "pax", label: "客运量" }, { value: "cargo", label: "货运量" }], onChange: (x) => { aMode = x; drawAir(); } });
     aBody.appendChild(aHost);
     const airHover = (a) => {
       link.hover(a ? { cells: new Set(a.cell != null ? [a.cell] : []), label: `${a.id} · ${a.name}` } : null);
@@ -286,66 +285,66 @@ export async function mount(ctx) {
     };
     function drawAir() {
       aHost.innerHTML = "";
-      const k = aMode === "pax" ? "enplanements" : "cargo_lbs";
+      const k = aMode === "pax" ? "passengers" : "cargo_tonnes";
       const list = airports.filter((a) => fin(a[k])).sort((a, b) => b[k] - a[k]).slice(0, 15);
       airBars = barList(aHost, {
-        rank: true, ariaLabel: aMode === "pax" ? "Busiest airports by boardings" : "Busiest cargo airports",
+        rank: true, ariaLabel: aMode === "pax" ? "机场客运量排名" : "机场货运量排名",
         rows: list.map((a) => {
-          const ch = aMode === "pax" && fin(a.enplanements_prev) && a.enplanements_prev > 0 ? a.enplanements / a.enplanements_prev - 1 : null;
+          const ch = aMode === "pax" && fin(a.passengers_prev) && a.passengers_prev > 0 ? a.passengers / a.passengers_prev - 1 : null;
           return {
             key: a.key, label: `${a.id} ${a.city || a.name}`, full: a.name, value: a[k],
-            text: aMode === "pax" ? count3(a[k]) : `${count3(a[k])} lb`,
-            sub: aMode === "pax" ? (fin(ch) ? `${signedPct(ch)} on ${a.year - 1}` : "") : `${a.state}`,
+            text: aMode === "pax" ? count3(a[k]) : `${count3(a[k])} 吨`,
+            sub: aMode === "pax" ? (fin(ch) ? `较 ${a.year - 1} 年 ${signedPct(ch)}` : "") : `${a.state}`,
             tone: fin(ch) ? (ch >= 0 ? "good" : "bad") : undefined, color: AIR_COLOR,
           };
         }),
         onHover: (r) => airHover(r ? airports.find((a) => a.key === r.key) : null),
         onClick: (r) => flyTo(airports.find((a) => a.key === r.key)),
       });
-      aHost.insertAdjacentHTML("beforeend", `<p class="adv-note">${aMode === "pax" ? "Passenger boardings (enplanements) in the year; change on the year before." : "All-cargo landed weight in pounds, as the FAA publishes it (aircraft weight landed, not freight carried)."}</p>`);
+      aHost.insertAdjacentHTML("beforeend", `<p class="adv-note">${aMode === "pax" ? "年度旅客吞吐量（人次）。" : "年度货邮吞吐量（公吨）。"}</p>`);
     }
     drawAir();
 
     // On the map: circles for ports (tons) and airports (boardings or cargo).
-    const mBody = section(el, { title: "On the map" });
+    const mBody = section(el, { title: "地图显示" });
     let show = "both";
     segmented(mBody, {
-      label: "Show", value: show,
-      options: [{ value: "both", label: "Ports & airports" }, { value: "ports", label: "Ports" }, { value: "air", label: "Airports" }, { value: "none", label: "Routes only" }],
+      label: "显示", value: show,
+      options: [{ value: "both", label: "港口与机场" }, { value: "ports", label: "港口" }, { value: "air", label: "机场" }, { value: "none", label: "仅显示廊道" }],
       onChange: (x) => { show = x; drawSites(); },
     });
     const sizeBox = mk("div");
     mBody.appendChild(sizeBox);
     portBubbles = ctx.bubbles("ports", {
       rMax: 20, alpha: 0.5,
-      tip: (b) => `<b>${esc(b.it.name)}</b><br>Port · <b>${count3(b.it.tons)} t</b> (${b.it.year}) · rank ${b.it.rank}<br><span class="sub">domestic ${count3(b.it.domestic)} · imports ${count3(b.it.imports)} · exports ${count3(b.it.exports)}</span>`,
+      tip: (b) => `<b>${esc(b.it.name)}</b><br>港口 · <b>${count3(b.it.cargo_tonnes)} 吨</b> (${b.it.year}) · 排名 ${b.it.rank}`,
       onHover: (b) => portBars?.setHot(b ? b.key : null),
       onClick: (b) => { portBars?.setHot(b.key); flyTo(b.it); },
     });
     airBubbles = ctx.bubbles("airports", {
       rMax: 16, alpha: 0.5,
-      tip: (b) => `<b>${esc(b.it.id)} · ${esc(b.it.name)}</b><br>${esc(infra.hubs?.[b.it.hub] || "Cargo airport")} · <b>${count3(b.it.enplanements)}</b> boardings${fin(b.it.cargo_lbs) ? `<br><span class="sub">all-cargo ${count3(b.it.cargo_lbs)} lb landed</span>` : ""}`,
+      tip: (b) => `<b>${esc(b.it.id)} · ${esc(b.it.name)}</b><br>${esc(infra.hubs?.[b.it.hub] || "机场")} · <b>${count3(b.it.passengers)}</b> 人次${fin(b.it.cargo_tonnes) ? `<br><span class="sub">货邮 ${count3(b.it.cargo_tonnes)} 吨</span>` : ""}`,
       onHover: (b) => airBars?.setHot(b ? b.key : null),
       onClick: (b) => { airBars?.setHot(b.key); flyTo(b.it); },
     });
     function drawSites() {
-      const pMax = Math.max(1, ...ports.map((p) => p.tons || 0)), aMax = Math.max(1, ...airports.map((a) => a.enplanements || 0));
-      portBubbles.set(show === "both" || show === "ports" ? ports.filter((p) => fin(p.tons)).map((p) => ({ key: p.key, x: p.x, y: p.y, value: p.tons, color: PORT_COLOR, it: p })) : [], { vMax: pMax });
-      airBubbles.set(show === "both" || show === "air" ? airports.filter((a) => fin(a.enplanements) && a.hub && a.hub !== "N").map((a) => ({ key: a.key, x: a.x, y: a.y, value: a.enplanements, color: AIR_COLOR, it: a })) : [], { vMax: aMax });
-      sizeBox.innerHTML = (show === "both" || show === "ports" ? sizeLegend([10e6, 100e6], (x) => 20 * Math.sqrt(x / pMax), (x) => `${count3(x)} t`, "Ports (blue): tonnage") : "")
-        + (show === "both" || show === "air" ? sizeLegend([1e6, 20e6], (x) => 16 * Math.sqrt(x / aMax), (x) => count3(x), "Airports (gold): boardings, hubs only") : "");
+      const pMax = Math.max(1, ...ports.map((p) => p.cargo_tonnes || 0)), aMax = Math.max(1, ...airports.map((a) => a.passengers || 0));
+      portBubbles.set(show === "both" || show === "ports" ? ports.filter((p) => fin(p.cargo_tonnes)).map((p) => ({ key: p.key, x: p.x, y: p.y, value: p.cargo_tonnes, color: PORT_COLOR, it: p })) : [], { vMax: pMax });
+      airBubbles.set(show === "both" || show === "air" ? airports.filter((a) => fin(a.passengers) && a.hub && a.hub !== "N").map((a) => ({ key: a.key, x: a.x, y: a.y, value: a.passengers, color: AIR_COLOR, it: a })) : [], { vMax: aMax });
+      sizeBox.innerHTML = (show === "both" || show === "ports" ? sizeLegend([10e6, 100e6], (x) => 20 * Math.sqrt(x / pMax), (x) => `${count3(x)} 吨`, "蓝色圆圈：港口货运量") : "")
+        + (show === "both" || show === "air" ? sizeLegend([1e6, 20e6], (x) => 16 * Math.sqrt(x / aMax), (x) => count3(x), "金色圆圈：枢纽机场客运量") : "");
     }
     drawSites();
 
     // Roads and rail: the counts and rules (the map-art layers draw them; switches live in the Map menu).
-    const nBody = section(el, { title: "Roads and rails", open: false });
+    const nBody = section(el, { title: "公路与铁路", open: false });
     const nRoad = [0, 0], nRail = [0, 0];
     for (const r of infra.roads || []) nRoad[r[2]] = (nRoad[r[2]] || 0) + 1;
     for (const r of infra.rail || []) nRail[r[2]] = (nRail[r[2]] || 0) + 1;
     const toggles = (() => { try { return app.ui.mapToggles?.() || []; } catch { return []; } })();
-    nBody.innerHTML = `<p class="adv-note">${(infra.road_classes || []).map((c, i) => `<b>${esc(c.name)}</b>: ${int(nRoad[i] || 0)} hex links`).join(" · ")}<br>${(infra.rail_tiers || []).map((c, i) => `<b>${esc(c.name)}</b>: ${int(nRail[i] || 0)} hex links`).join(" · ")}</p>
+    nBody.innerHTML = `<p class="adv-note">${(infra.road_classes || []).map((c, i) => `<b>${esc(c.name)}</b>: ${int(nRoad[i] || 0)} 段`).join(" · ")}<br>${(infra.rail_tiers || []).map((c, i) => `<b>${esc(c.name)}</b>: ${int(nRail[i] || 0)} 段`).join(" · ")}</p>
       <p class="adv-note">${esc(infra.rules?.roads || "")}</p><p class="adv-note">${esc(infra.rules?.rail || "")}</p>
-      ${toggles.length ? `<p class="adv-note">Switch the road, rail and site art on or off from the <b>Map</b> menu beside Resources.</p>` : ""}`;
+      ${toggles.length ? `<p class="adv-note">在资源按钮旁的「图层」菜单中切换交通图层。</p>` : ""}`;
   }
   function flyTo(p) {
     if (!p) return;
@@ -353,11 +352,8 @@ export async function mount(ctx) {
   }
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, [...(trade?.sources || []), ...(infra?.sources || [])], [
-    "FAF values are model estimates for 2024 in current dollars and thousand short tons; zones are whole metro areas or the rest of a state, so a route between two cities stands for everything moving between their regions.",
-    "Routes count only flows between zones in different states; the drawn line follows mapped highways as a drawing aid (FAF assigns no route). Pipeline routes carry crude oil or gas.",
-    "Rest-of-state zones are drawn from their largest city, though the flow comes from the whole region.",
-    "Port tonnage is calendar 2023 (USACE), two years older than the airport counts (FAA 2025). Port positions are port-area centroids, so long river ports are approximate.",
-    "Natural Earth roads and rails are map art, not statistics: an older, simplified alignment holding about half the real rail network.",
+    esc(trade?.path_note || ""),
+    "省级货运只汇总资料覆盖的廊道，港口和机场均采用名录所列年度数据。",
   ]));
 
   return {

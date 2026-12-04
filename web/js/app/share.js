@@ -2,13 +2,10 @@
 import { drawIcon, hasIcon } from "../icons.js";
 import { icon } from "../ui/icon.js";
 
-// The address printed on shared images. Set it to the published site (e.g. "example.com/us-atlas"); when left
-// empty, the page's own host and path are used, except on a local dev server, where SITE_FALLBACK is printed.
-export const SITE_URL = "karpathy.ai/usaciv";
-const SITE_FALLBACK = "usaciv";
+// Use the current deployment address on images, with a brand fallback for local previews.
+const SITE_FALLBACK = "chnciv";
 
 export function siteLabel() {
-  if (SITE_URL) return SITE_URL;
   try {
     const { hostname, host, pathname } = location;
     const local = !hostname || /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(hostname) || /\.(localhost|test|local)$/.test(hostname);
@@ -25,7 +22,7 @@ export const IMG_H = 900;
 export const CAPTION_H = 118;
 const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
 const SANS = '-apple-system, "Segoe UI", system-ui, sans-serif';
-const CREDIT = "Data: Census ACS, BEA, NOAA, USGS/MRLC, EIA, Natural Earth";
+const CREDIT = "数据来源详见年鉴";
 
 async function copyText(text) {
   try {
@@ -65,6 +62,9 @@ export function composeImage(info, { height = IMG_H } = {}) {
   cv.height = imgH;
   const ctx = cv.getContext("2d");
   const mapH = imgH - CAPTION_H;
+  const style = getComputedStyle(document.documentElement);
+  const serif = style.getPropertyValue("--serif").trim() || SERIF;
+  const sans = style.getPropertyValue("--sans").trim() || SANS;
 
   // --- map ---
   ctx.fillStyle = "#0d2a47";
@@ -113,13 +113,13 @@ export function composeImage(info, { height = IMG_H } = {}) {
 
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#ecd08e";
-  ctx.font = `bold 36px ${SERIF}`;
+  ctx.font = `bold 36px ${serif}`;
   spaced(ctx, 5);
-  ctx.fillText("UNITED STATES", 112, cy + 2);
+  ctx.fillText("中华 · chnciv", 112, cy + 2);
   spaced(ctx, 0);
   ctx.fillStyle = "#b9ab88";
-  ctx.font = `italic 17px ${SERIF}`;
-  ctx.fillText("A strategy-map atlas of the real economy", 114, cy + 28);
+  ctx.font = `italic 17px ${serif}`;
+  ctx.fillText("中国地形、城市与经济策略地图", 114, cy + 28);
 
   // Lens + legend ramp
   const mx = 640;
@@ -128,9 +128,9 @@ export function composeImage(info, { height = IMG_H } = {}) {
   const lensIcon = lens ? (iconOk(lens.icon) ? lens.icon : null) : "terrain";
   if (lensIcon) drawIcon(ctx, lensIcon, mx + 20, cy - 16, 40, { shadow: true });
   ctx.fillStyle = "#ecd08e";
-  ctx.font = `24px ${SERIF}`;
+  ctx.font = `24px ${serif}`;
   spaced(ctx, 1.5);
-  ctx.fillText((lens ? lens.name : "Terrain").toUpperCase() + (lens ? " LENS" : ""), mx + 50, cy - 8);
+  ctx.fillText(lens ? lens.name + "滤镜" : "地形", mx + 50, cy - 8);
   spaced(ctx, 0);
   if (lens?.ramp?.length) {
     const rx = mx + 50, ry = cy + 4, rw = 330, rh = 12;
@@ -140,7 +140,7 @@ export function composeImage(info, { height = IMG_H } = {}) {
     ctx.fillRect(rx - 1, ry - 1, rw + 2, rh + 2);
     ctx.fillStyle = rg;
     ctx.fillRect(rx, ry, rw, rh);
-    ctx.font = `14px ${SANS}`;
+    ctx.font = `14px ${sans}`;
     ctx.fillStyle = "#d8cba8";
     ctx.textAlign = "left";
     ctx.fillText("≤ " + info.formatValue(lens, 0), rx, ry + rh + 18);
@@ -148,9 +148,9 @@ export function composeImage(info, { height = IMG_H } = {}) {
     ctx.fillText("≥ " + info.formatValue(lens, 1), rx + rw, ry + rh + 18);
     ctx.textAlign = "left";
   } else {
-    ctx.font = `15px ${SANS}`;
+    ctx.font = `15px ${sans}`;
     ctx.fillStyle = "#b9ab88";
-    ctx.fillText("Land cover, relief, rivers and resources", mx + 50, cy + 16);
+    ctx.fillText(lens?.categories ? `${lens.categories.length} 个类别` : "地表覆盖、地势、水系与资源", mx + 50, cy + 16);
   }
 
   // Selection, credits, site
@@ -158,19 +158,19 @@ export function composeImage(info, { height = IMG_H } = {}) {
   ctx.textAlign = "right";
   const sel = info.selection;
   if (sel?.name) {
-    ctx.font = `13px ${SANS}`;
+    ctx.font = `13px ${sans}`;
     ctx.fillStyle = "#b9ab88";
     spaced(ctx, 2);
-    ctx.fillText(sel.kind === "state" ? "STATE" : "CITY", rx, cy - 30);
+    ctx.fillText(sel.kind === "state" ? "省级行政区" : "城市", rx, cy - 30);
     spaced(ctx, 0);
-    ctx.font = `bold 24px ${SERIF}`;
+    ctx.font = `bold 24px ${serif}`;
     ctx.fillStyle = "#f3e6c4";
     ctx.fillText(fit(ctx, sel.name, 460), rx, cy - 6);
   }
-  ctx.font = `14px ${SANS}`;
+  ctx.font = `14px ${sans}`;
   ctx.fillStyle = "#b9ab88";
   ctx.fillText(CREDIT, rx, cy + 20);
-  ctx.font = `bold 17px ${SERIF}`;
+  ctx.font = `bold 17px ${serif}`;
   ctx.fillStyle = "#c9a45c";
   spaced(ctx, 1);
   ctx.fillText(siteLabel(), rx, cy + 42);
@@ -213,11 +213,11 @@ export function initShare(opts) {
   let restore = null;
 
   pop.innerHTML = `
-    <div class="sp-title">Share this view</div>
-    <button class="sp-item" data-act="copy">${icon("share", "🔗", { size: 16 })}<span>Copy link</span></button>
-    <button class="sp-item" data-act="image">${icon("terrain", "🖼️", { size: 16 })}<span>Download image <span class="muted">1600×900 PNG</span></span></button>
+    <div class="sp-title">分享当前视图</div>
+    <button class="sp-item" data-act="copy">${icon("share", "🔗", { size: 16 })}<span>复制链接</span></button>
+    <button class="sp-item" data-act="image">${icon("terrain", "🖼️", { size: 16 })}<span>下载图片 <span class="muted">1600×900 PNG</span></span></button>
     <div class="sp-status" role="status" aria-live="polite"></div>
-    <input class="sp-url" type="text" readonly hidden aria-label="Link to this view">`;
+    <input class="sp-url" type="text" readonly hidden aria-label="当前视图链接">`;
   const status = pop.querySelector(".sp-status");
   const urlBox = pop.querySelector(".sp-url");
 
@@ -255,17 +255,17 @@ export function initShare(opts) {
       opts.beforeCopy?.();
       const link = location.href;
       if (await copyText(link)) {
-        status.textContent = "Link copied to the clipboard";
-        opts.onToast?.("Link copied");
+        status.textContent = "链接已复制到剪贴板";
+        opts.onToast?.("链接已复制");
       } else {
-        status.textContent = "Copy this link:";
+        status.textContent = "请复制此链接";
         urlBox.hidden = false;
         urlBox.value = link;
         urlBox.focus();
         urlBox.select();
       }
     } else if (b.dataset.act === "image") {
-      status.textContent = "Drawing the map…";
+      status.textContent = "正在绘制地图…";
       await new Promise((r) => setTimeout(r, 30)); // let the status paint
       try {
         const cv = composeImage(opts.getInfo());
@@ -278,10 +278,10 @@ export function initShare(opts) {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        status.textContent = `Saved ${a.download}`;
+        status.textContent = `已下载 ${a.download}`;
       } catch (err) {
         console.warn(err);
-        status.textContent = "Could not create the image in this browser.";
+        status.textContent = "当前浏览器无法生成图片。";
       }
     }
   });

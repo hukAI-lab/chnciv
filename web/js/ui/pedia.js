@@ -9,7 +9,7 @@ const COVER_ICON = { forest_deciduous: "l-forest", forest_evergreen: "l-forest",
 const inkOn = (hex) => {
   try { return /^#[0-9a-f]{6}$/i.test(hex || "") && luminance(parseHex(hex)) > 0.4 ? "#1c1710" : "#f8f0d8"; } catch { return "#f8f0d8"; }
 };
-const CATEGORY = { energy: "Energy", mineral: "Minerals", agri: "Agriculture" };
+const CATEGORY = { energy: "能源", mineral: "矿产", agri: "农业" };
 
 export function initPedia(data) {
   const modal = document.getElementById("pedia");
@@ -23,107 +23,90 @@ export function initPedia(data) {
 
   const pages = {
     "About this map": () => `
-      ${h2("pedia", "📖", "About this map")}
-      <p>This is the real United States, drawn like a strategy game. Nothing is invented: every tile, city and
-      number comes from public data, listed under <i>Sources</i>.</p>
-      <h4>How it's built</h4>
-      <p>The lower 48 states are projected (Albers equal-area) and cut into ${data.world.grid.cols}×${data.world.grid.rows}
-      hexes, each ${data.world.grid.radius * 2} km corner to corner. Each hex belongs to the state and county under its centre.
-      Terrain comes from elevation samples inside each hex.</p>
-      <p><b>Cities</b> are the metropolitan and micropolitan areas published in the ACS 1-year estimates (the Census Bureau
-      includes areas of roughly 65,000+ people, so a few now fall slightly below that), placed at their principal city. Their numbers cover the whole metro area, not just the city proper.</p>
-      <h4>Controls</h4>
-      <p>Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a state to open it ·
-      / or ⌘K to search · L to cycle lenses · R to show or hide resources · ? for all shortcuts · Esc to close.</p>
-      <p>The address bar always holds a link to what you're looking at (lens, selection and view); use <i>Share</i> to copy it
-      or to download a picture.</p>`,
+      ${h2("pedia", "📖", "关于地图")}
+      <p>这张中国策略地图以公开地理资料和统计数据绘制。可在「数据来源」查阅原始文件和口径。</p>
+      <h4>底图</h4>
+      <p>地图采用中国 Albers 等积投影，主图由 ${data.world.grid.cols} × ${data.world.grid.rows} 个六边形格组成。每格对角约 ${data.world.grid.radius * 2} 公里。行政归属以格网采样为依据，地势取自格内高程样本。</p>
+      <p>城市以主城区的代表格标注，城市统计覆盖各市统计口径所辖区域。右下角为南海诸岛附图。</p>
+      <h4>地图操作</h4>
+      <p>拖动、方向键或 WASD 平移。滚轮、加减键或双击缩放。点击城市或地格查看详情。按 / 或 Ctrl K 搜索，L 切换滤镜，R 显隐资源，? 查看帮助，Esc 关闭面板。</p>
+      <p>地址保留当前地图视图。点击「分享」可复制链接或下载地图图片。</p>`,
     Yields: () => `
-      ${h2("y-production", "⚙️", "Yields")}
-      <p>Civilization's yields mapped onto real measures. Job-based yields count <i>residents</i> employed in an industry
-      (where workers live, not where they work). <b>Gold is GDP</b>: output per year, counted where the work is done.</p>
-      <table>${data.nation.yields.map((y) => `<tr><td class="ic" style="color:${esc(y.color)}">${glyph(y, 26)}</td><td><b style="color:${esc(y.color)}">${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}</b><br>${esc(y.description)}</td></tr>`).join("")}</table>
-      <h4>Amenities &amp; housing</h4>
-      <p>Unemployment = unemployed ÷ civilian labour force (B23025). Rent ÷ income = median gross rent × 12 ÷ median household
-      income: a rough affordability signal, not a household-level burden rate.</p>`,
+      ${h2("y-production", "⚙️", "产出")}
+      <p>五维产出采用公开统计。就业指标按居民所在行业计，金币采用地区生产总值，以人民币当年价计。</p>
+      <table>${data.nation.yields.map((y) => `<tr><td class="ic" style="color:${esc(y.color)}">${glyph(y, 26)}</td><td><b style="color:${esc(y.color)}">${esc(y.label)}</b><br>${esc(y.description)}</td></tr>`).join("")}</table>
+      <h4>民生与住房</h4>
+      <p>可支配收入为全体居民人均可支配收入，住宅均价以元/平方米计。数据缺项用短横线表示。</p>`,
     States: () => `
-      ${h2("terrain", "🗺️", "States")}
-      <p>Click any land hex without a city to open its state. A state's numbers are the state totals and medians from the
-      same tables as the cities (${esc(data.nation.vintage)}${data.nation.gdp_vintage ? `; GDP from ${esc(data.nation.gdp_vintage)}` : ""}),
-      not the sum of its cities, so rural areas count too.</p>
-      <p><b>Ranks</b> ("#3 of 49") compare the 48 contiguous states and the District of Columbia; 1 is the largest. Alaska,
-      Hawaii and the territories are not mapped yet, so they are not ranked.</p>
-      <p>Metro areas that cross state lines (New York–Newark, Kansas City, Philadelphia…) are listed under every state they
-      touch, with their whole-metro numbers.</p>
-      ${data.states ? "" : `<p class="muted">This data build has no states.json, so state panels show names and cities only.</p>`}`,
+      ${h2("terrain", "🗺️", "省级行政区")}
+      <p>点击陆地地格可查看省级行政区。地区统计包括城镇和乡村，数据口径见 ${esc(data.nation.vintage)}。</p>
+      <p>产出排名比较图上 34 个省级行政区的有效数据，1 为最高。各项指标的覆盖范围可能不同。</p>`,
     Terrain: () => {
       const t = data.w?.tables || resolveTables(data.world.tables);
       const hasCover = Array.isArray(data.world.cover);
       const row = (x) => `<tr><td class="nm">${x.color ? `<span class="swatch" style="background:${esc(x.color)}"></span>` : ""}${
         COVER_ICON[x.key] ? icon(COVER_ICON[x.key], "", { size: 15 }) + " " : ""}<b>${esc(x.name)}</b></td><td>${esc(x.rule || "")}</td></tr>`;
       return `
-      ${h2("terrain", "🗺️", "Terrain")}
-      <p>Each hex averages the ETOPO1 elevation samples inside it. Relief comes from the mean elevation and roughness
-      (standard deviation) of those samples; shading comes from elevation differences with neighbouring hexes, lit from the
-      north-west.</p>
-      <h4>${icon("l-forest", "🌲", { size: 16 })} Land cover</h4>
+      ${h2("terrain", "🗺️", "地形")}
+      <p>地格高程取自 ETOPO1，地势依据平均海拔和格内起伏划分。阴影反映相邻地格高差。</p>
+      <h4>${icon("l-forest", "🌲", { size: 16 })} 地表覆盖</h4>
       ${hasCover
-        ? `<p>The base colour of each hex is its dominant land-cover group: the largest group among the land samples inside it.
-           Small symbols show the mix: trees scale with the forest share, and fields, reeds, shrubs and grass tufts mark farmland,
-           wetland, scrub and grassland.</p>
+        ? `<p>底色代表格内占比最高的陆地覆盖类别。树木、农田、芦苇、灌木和草丛表示格内地表构成。</p>
            <table>${t.cover.filter((x) => x.id > 0).map(row).join("")}</table>`
-        : `<p class="muted">This data build has no land-cover layer yet; land is coloured by elevation.</p>`}
-      <h4>Relief</h4>
+        : `<p class="muted">暂无地表覆盖数据，陆地按海拔设色。</p>`}
+      <h4>地势</h4>
       <table>${t.relief.map(row).join("")}</table>
-      <h4>${icon("r-hydro", "💧", { size: 16 })} Water</h4>
+      <h4>${icon("r-hydro", "💧", { size: 16 })} 水域</h4>
       <table>${t.water.filter((x) => x.id > 0).map(row).join("")}</table>
-      <h4>Beyond the borders</h4>
-      <p class="muted">Foreign land (Canada, Mexico, and in the Caribbean Cuba and the Bahamas) is drawn under a light fog:
-      it is shown for context and not mapped in detail.</p>`;
+      <h4>境外地形</h4>
+      <p class="muted">周边国家地形以淡色绘制，供定位参照。</p>`;
     },
     Lenses: () => `
-      ${h2("layers", "▤", "Lenses")}
-      <p>Lenses recolour the map by one measure, built from county data (${esc(data.lenses.vintage)}). Each hex is sampled
-      at 7 points. A county covering some of them is assumed to cover that share of the hex. Small dense counties that no
-      sample hits (Manhattan, Virginia's independent cities) are added to the hex containing their centre. Income and home
-      value are averaged over the counties in a hex, weighted by population.</p>
-      <p>The legend shows how many hexes fall at each value. Hover or drag on it to show only that range on the map.</p>
+      ${h2("layers", "▤", "滤镜")}
+      <p>专题滤镜根据县级资料为地图着色（${esc(data.lenses.vintage)}）。数值采用对应滤镜注明的格网聚合方式，分类滤镜取格内主县的类别。</p>
+      <p>图例给出数值分布或类别。拖动数值图例可筛选范围，点击类别可切换分类筛选。</p>
       ${(data.lenses.groups || [{ id: null, name: "" }]).map((g) => {
         const ls = data.lenses.lenses.filter((l) => !g.id || l.group === g.id);
         if (!ls.length) return "";
         return `${g.name ? `<h3 class="grp">${icon(`g-${g.id}`, "", { size: 16 })} ${esc(g.name)}</h3>` : ""}${ls.map((l) => `
           <div class="lens-entry"><div class="le-ic">${glyph(l, 26)}</div><div>
           <h4>${esc(l.name)}</h4><p>${esc(l.description)}<br>
-          <i class="le-ramp" style="background:linear-gradient(90deg, ${(l.ramp || []).map(esc).join(",")})"></i>
-          <span class="muted">Scale: ${esc(l.scale)}, ${l.domain[0].toLocaleString()}–${l.domain[1].toLocaleString()} ${esc(l.unit)}${
-            l.higher_is === "good" ? " · higher is better" : l.higher_is === "bad" ? " · higher is worse" : ""}${l.source ? " · " + esc(srcName(l.source)) : ""}</span></p></div></div>`).join("")}`;
+          ${l.categories?.length
+            ? `<span class="muted">${l.categories.map((c) => esc(c.name)).join("、")}</span>`
+            : `<i class="le-ramp" style="background:linear-gradient(90deg, ${(l.ramp || []).map(esc).join(",")})"></i>
+              <span class="muted">${l.scale === "log" ? "对数刻度" : "线性刻度"} · ${l.domain[0].toLocaleString()}–${l.domain[1].toLocaleString()} ${esc(l.unit)}</span>`}
+          ${l.source ? " · " + esc(srcName(l.source)) : ""}</p></div></div>`).join("")}`;
       }).join("")}`,
     Resources: () => {
       const r = data.resources;
-      if (!r?.types?.length) return `${h2("resources", "⛏️", "Resources")}<p class="muted">This data build has no resources layer.</p>`;
+      if (!r?.types?.length) return `${h2("resources", "⛏️", "资源")}<p class="muted">暂无资源图层。</p>`;
       const count = new Map();
       for (const it of r.items || []) count.set(it.type, (count.get(it.type) || 0) + 1);
       const cats = [...new Set(r.types.map((t) => t.category || "other"))];
       return `
-      ${h2("resources", "⛏️", "Resources")}
-      <p>Resources mark the country's biggest power plants, mines and oil &amp; gas fields on the tiles where they are.
-      Only meaningful sites are shown: each type's threshold is in its description. When zoomed out, a hex shows its
-      highest-ranked resource; zoom in to see more. Press <b>R</b> to show or hide them.</p>
+      ${h2("resources", "⛏️", "资源")}
+      <p>资源图标标示达到收录门槛的电厂、矿区与油气田。缩小时每格优先显示主要资源，放大后可查看更多。按 <b>R</b> 显示或隐藏资源。</p>
       ${cats.map((c) => `<h4>${esc(CATEGORY[c] || c)}</h4><table class="res-table">
-        <tr><th></th><th>Type</th><th>What counts</th><th>Sites</th></tr>
+        <tr><th></th><th>类型</th><th>收录口径</th><th>入图地点</th></tr>
         ${r.types.filter((t) => (t.category || "other") === c).map((t) => `<tr>
           <td class="ic"><span class="res-ic" style="background:${esc(t.color || "#24384f")};color:${inkOn(t.color)}">${glyph(t, 20)}</span></td>
-          <td class="nm"><b>${esc(t.name)}</b>${t.unit ? `<br><span class="muted">value in ${esc(t.unit)}</span>` : ""}</td>
-          <td>${esc(t.description || "")}<br><span class="muted">Source: ${esc(srcName(t.source))}</span></td>
+          <td class="nm"><b>${esc(t.name)}</b>${t.unit ? `<br><span class="muted">单位 ${esc(t.unit)}</span>` : ""}</td>
+          <td>${esc(t.description || "")}<br><span class="muted">来源：${esc(srcName(t.source))}</span></td>
           <td class="num">${count.get(t.id) || 0}</td></tr>`).join("")}</table>`).join("")}`;
     },
     Sources: () => `
-      ${h2("pedia", "📖", "Sources")}
+      ${h2("pedia", "📖", "数据来源")}
       ${data.sources.map((s) => `
         <h4>${esc(s.title)}</h4>
         <p>${esc(s.description)}<br>
         <span class="muted">${esc(s.publisher)} · ${esc(s.license)}${s.vintage ? " · " + esc(s.vintage) : ""} ·
-        <a href="${esc(s.homepage)}" target="_blank" rel="noopener">homepage</a></span></p>
-        <table>${(s.files || []).map((f) => `<tr><td><code>${esc(f.url)}</code></td><td class="muted" style="white-space:nowrap">${esc((f.retrieved || "").slice(0, 10))}<br>${((f.bytes || 0) / 1e6).toFixed(1)} MB</td></tr>`).join("")}</table>`).join("")}`,
+        <a href="${esc(s.homepage)}" target="_blank" rel="noopener">发布方网站</a></span></p>
+        ${(s.files || []).map((f) => `<details><summary>${esc(f.file)} · ${(f.bytes / 1000).toLocaleString("zh-CN", { maximumFractionDigits: 1 })} kB</summary>
+          <p style="overflow-wrap:anywhere"><code>SHA-256 ${esc(f.sha256 || "")}</code>${f.retrieved ? `<br>获取日期 ${esc(f.retrieved.slice(0, 10))}` : ""}</p></details>`).join("")}`).join("")}`,
+  };
+  const titles = {
+    "About this map": "关于地图", Yields: "产出", States: "省级行政区",
+    Terrain: "地形", Lenses: "滤镜", Resources: "资源", Sources: "数据来源",
   };
 
   const show = (name) => {
@@ -136,7 +119,7 @@ export function initPedia(data) {
       b.setAttribute("aria-current", on ? "page" : "false");
     });
   };
-  nav.innerHTML = `<div class="hd">Almanac</div>` + Object.keys(pages).map((p) => `<button data-page="${esc(p)}">${esc(p)}</button>`).join("");
+  nav.innerHTML = `<div class="hd">年鉴</div>` + Object.keys(pages).map((p) => `<button data-page="${esc(p)}">${esc(titles[p])}</button>`).join("");
   nav.onclick = (e) => {
     const b = e.target.closest("button[data-page]");
     if (b) show(b.dataset.page);

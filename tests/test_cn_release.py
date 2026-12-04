@@ -1,0 +1,136 @@
+"""Release checks against the checked-in China data and the generated deployment archive."""
+import hashlib
+import io
+import json
+import re
+import struct
+import tempfile
+import unittest
+from pathlib import Path, PurePosixPath
+from zipfile import ZipFile
+
+from pipeline.core.paths import ROOT, WEB
+from pipeline.package import cmd_package
+
+DATA_NAMES = {
+    "cities", "citizens", "counties", "disasters", "districts", "infrastructure", "lenses", "military",
+    "nation", "resources", "sources", "states", "trade", "wonders", "world",
+}
+LEGACY_BRAND = re.compile(r"\busaciv\b|\bunited[- ]states\b|karpathy\.ai/usaciv|U\.S\. GDP|BLS QCEW|CDC PLACES|U\.S\. Religion Census", re.I)
+
+
+class ChinaReleaseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = {
+            name: json.loads((WEB / "data" / f"{name}.json").read_text(encoding="utf-8"))
+            for name in DATA_NAMES
+        }
+        cls.bundle = ROOT / "chnciv.zip"
+        if not cls.bundle.is_file():
+            tmp = tempfile.TemporaryDirectory()
+            cls.addClassCleanup(tmp.cleanup)
+            output = Path(tmp.name)
+            cmd_package(output)
+            cls.bundle = output / cls.bundle.name
+
+    def test_static_json_inventory_and_counts(self):
+        self.assertEqual({p.stem for p in (WEB / "data").glob("*.json")}, DATA_NAMES)
+        for name, doc in self.data.items():
+            with self.subTest(name=name):
+                self.assertTrue(doc)
+        self.assertEqual(len(self.data["cities"]), 339)
+        self.assertEqual(len(self.data["states"]), 34)
+        self.assertEqual(len(self.data["counties"]["rows"]), 2875)
+        self.assertEqual(len(self.data["lenses"]["lenses"]), 19)
+        self.assertEqual(len(self.data["wonders"]["wonders"]), 55)
+        self.assertEqual(len(self.data["military"]["installations"]), 176)
+        self.assertEqual(len(self.data["military"]["ranges"]), 12)
+        self.assertEqual(self.data["disasters"]["fema"]["national"]["total"], 1149)
+        self.assertTrue(self.data["world"]["inset_scs"]["labels"])
+
+    def test_catalog_cross_references_and_files(self):
+        entries = self.data["sources"]
+        catalog = {item["id"]: item for item in entries}
+        self.assertEqual(len(entries), len(catalog))
+        refs = set()
+        for doc in self.data.values():
+            if isinstance(doc, dict):
+                refs.update(doc.get("sources", []))
+        for dataset, rows in (("lenses", "lenses"), ("resources", "types"), ("counties", "fields")):
+            refs.update(row["source"] for row in self.data[dataset][rows] if row.get("source"))
+        self.assertFalse(refs - catalog.keys())
+        files = [entry for item in entries for entry in item["files"]]
+        self.assertEqual(len(files), len({f["file"] for f in files}))
+        self.assertIn("data/raw_cn/culture/search_aliases.csv", {f["file"] for f in catalog["cn_culture"]["files"]})
+        for entry in files:
+            with self.subTest(file=entry["file"]):
+                self.assertRegex(entry["sha256"], r"^[0-9a-f]{64}$")
+                self.assertGreater(entry["bytes"], 0)
+                path = ROOT / entry["file"]
+                if path.is_file():
+                    self.assertEqual(path.stat().st_size, entry["bytes"])
+                    with path.open("rb") as stream:
+                        self.assertEqual(hashlib.file_digest(stream, "sha256").hexdigest(), entry["sha256"])
+
+    def test_search_aliases(self):
+        rows = self.data["cities"] + self.data["states"]
+        for row in rows:
+            with self.subTest(name=row["name"]):
+                self.assertRegex(row["search"]["pinyin"], r"^[a-z]+$")
+                self.assertRegex(row["search"]["initials"], r"^[a-z]+$")
+                self.assertIsInstance(row["search"]["aliases"], list)
+        cities = {row["id"]: row["search"] for row in self.data["cities"]}
+        for code, pinyin, initials in (
+            ("110000", "beijing", "bj"), ("350200", "xiamen", "xm"),
+            ("500000", "chongqing", "cq"), ("810000", "xianggang", "hk"),
+        ):
+            alias = cities[code]
+            self.assertEqual(alias["pinyin"], pinyin)
+            self.assertIn(initials, [alias["initials"], *alias["aliases"]])
+        self.assertIn("京", self.data["states"][0]["search"]["aliases"])
+
+    def test_zip_layout_and_unmodified_site_assets(self):
+        with ZipFile(self.bundle) as z:
+            files = z.namelist()
+            self.assertEqual(len(files), len(set(files)))
+            for name in files:
+                parts = PurePosixPath(name).parts
+                self.assertEqual(parts[0], "chnciv")
+                self.assertNotIn("..", parts)
+                self.assertNotIn("dev", parts[1:])
+            self.assertIsNone(z.testzip())
+            for name in DATA_NAMES:
+                path = f"data/{name}.json"
+                self.assertEqual(z.read(f"chnciv/{path}"), (WEB / path).read_bytes())
+            og = z.read("chnciv/og-image.png")
+            self.assertEqual(og[:16], b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")
+            self.assertEqual(struct.unpack(">II", og[16:24]), (1200, 630))
+            self.assertEqual(og, (WEB / "og-image.png").read_bytes())
+            with ZipFile(io.BytesIO(z.read("chnciv/chnciv-source.zip"))) as source:
+                self.assertIsNone(source.testzip())
+                self.assertTrue({"chnciv/LICENSE", "chnciv/pipeline/package.py", "chnciv/web/dev/art.html"} <= set(source.namelist()))
+                self.assertFalse(any("/data/raw_cn/" in n or "/data/interim/" in n for n in source.namelist()))
+
+    def test_no_legacy_release_brand(self):
+        with ZipFile(self.bundle) as z:
+            index = z.read("chnciv/index.html").decode("utf-8")
+            self.assertIn('lang="zh-CN"', index)
+            self.assertIn('content="chnciv"', index)
+            self.assertIn('content="中华 · 中国策略地图"', index)
+            help_js = z.read("chnciv/js/app/help.js").decode("utf-8")
+            self.assertIn('href="chnciv-source.zip"', help_js)
+            for name in z.namelist():
+                if not name.endswith((".html", ".js", ".css")):
+                    continue
+                with self.subTest(path=name):
+                    code = z.read(name).decode("utf-8")
+                    # The renderer contains original source comments and an internal icon vocabulary.
+                    code = re.sub(r"/\*[\s\S]*?\*/|(?m:^\s*//[^\n]*)", "", code)
+                    self.assertNotRegex(code, LEGACY_BRAND)
+                    if "/js/ext/" in name or "/js/ui/" in name:
+                        self.assertNotRegex(code, r"\b(?:FEMA|NOAA|NPS)\b|(?i:\bborn abroad\b)")
+
+
+if __name__ == "__main__":
+    unittest.main()

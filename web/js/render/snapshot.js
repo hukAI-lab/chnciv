@@ -2,7 +2,7 @@
 // It never touches main.js's on-screen cache: the static layer is drawn fresh, straight into the target canvas,
 // through a temporary camera sized to that canvas.
 import { Camera } from "../camera.js";
-import { drawStatic, drawOverlay } from "./map.js";
+import { drawStatic, drawOverlay, drawScsInset } from "./map.js";
 import { drawBanners } from "./banners.js";
 import { drawHighlight, drawOverlays } from "./overlays.js";
 
@@ -11,7 +11,8 @@ import { drawHighlight, drawOverlays } from "./overlays.js";
  *
  * opts:
  *   banners = true    city banners on top
- *   overlay = true    selection / hover highlights (hover is left out)
+ *   overlay = true    selection highlights (hover is left out)
+ *   inset = true      South China Sea inset above the overlays
  *   dpr = 1           device pixels per css px in the target; the frame is laid out at width/dpr × height/dpr
  *   fit = "contain"   how the target relates to the live view: "contain" shows at least everything `cam` shows,
  *                     "cover" fills the target with the middle of the view, "same" keeps cam.scale as is
@@ -53,7 +54,7 @@ export function renderToCanvas(target, cam, w, state, nation, opts = {}) {
   const s = tmp.scale;
   if (overlay) {
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (cssW / 2 - tmp.x * s), dpr * (cssH / 2 - tmp.y * s));
-    drawOverlay(ctx, tmp, w, { ...state, hoverCell: -1 }, 0);
+    drawOverlay(ctx, tmp, w, { ...state, hoverCell: -1 }, 0, { inset: false });
     if (state.highlight) {
       drawHighlight(ctx, tmp, w, state, {
         resourceHits: hitsOut.resources, items: app?.data?.resources?.items, cityById: app?.cityById,
@@ -68,6 +69,7 @@ export function renderToCanvas(target, cam, w, state, nation, opts = {}) {
     hits = drawBanners(ctx, tmp, w, state, nation?.yields ?? [], nation ?? state.nation);
   }
   if (overlays.length) drawOverlays(ctx, tmp, overlays, app, { dpr, zMin: 100 });
+  if (w.raw.inset_scs && opts.inset !== false) drawScsInset(ctx, tmp, w.raw.inset_scs);
   ctx.restore();
   return { cam: tmp, hits };
 }

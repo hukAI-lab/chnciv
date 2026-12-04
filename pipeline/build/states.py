@@ -128,7 +128,8 @@ def build() -> None:
     meta = {s["fips"]: s for s in load_interim("cn_boundaries")["states"]}
     proj = MapProjection(**world["projection"])
     grid = HexGrid(**world["grid"])
-    econ, living = load_interim('cn_economy'), load_interim('cn_culture')['living']
+    econ, culture = load_interim('cn_economy'), load_interim('cn_culture')
+    living, search = culture["living"], culture["search"]
     energy = read_json(WEB_DATA, "resources.json")["summary"]["states"]
     rows = []
     for i, fips in enumerate(world["states"]):
@@ -137,7 +138,7 @@ def build() -> None:
         if label is None:
             x, y = proj(*s["center"])
             label = {"x": x, "y": y, "angle": 0, "size": MIN_LABEL_KM}
-        rows.append({"fips": fips, "name": s["name"], "abbr": s["abbr"], "label": label,
+        rows.append({"fips": fips, "name": s["name"], "abbr": s["abbr"], "label": label, "search": search[fips],
                      "land": land_shares(world, i), "energy": energy_summary(energy.get(s["abbr"], {})),
                      **area_profile(econ, living, "province", fips + "0000"),
                      "ranks": {y["key"]: None for y in CN_YIELDS}})

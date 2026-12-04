@@ -26,9 +26,9 @@ export function mount(ctx) {
   };
 
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: "Science workers", value: count3(usSci), sub: `${pct(usShare)} of the employed`, color: sci?.color },
-    { label: "Degree holders", value: pct(wavg("bachelors")), sub: "adults 25+, BA or higher" },
-    { label: "Broadband", value: pct(wavg("broadband")), sub: "of homes subscribe" },
+    { label: "科技相关就业", value: count3(usSci), sub: `${pct(usShare)} 占就业居民比例`, color: sci?.color },
+    { label: "高等教育", value: pct(wavg("bachelors")), sub: "大专及以上受教育人口占比" },
+    { label: "固定宽带", value: pct(wavg("broadband")), sub: "每百人固定宽带接入用户数" },
   ]));
 
   // --- the map: degrees by default (the scatter's x axis), or the Science yield's share by metro ----------------
@@ -38,22 +38,22 @@ export function mount(ctx) {
   const picker = mapPicker(ctx, mapRow, {
     value: counties ? "bachelors" : "science",
     options: [
-      ...(counties ? [{ value: "bachelors", label: "Degrees", lens: () => "bachelors" }] : []),
-      { value: "science", label: "Science jobs", lens: () => scienceLens(data) },
-      ...(counties ? [{ value: "broadband", label: "Broadband", lens: () => "broadband" }] : []),
-      { value: "terrain", label: "Terrain", lens: () => null },
+      ...(counties ? [{ value: "bachelors", label: "学历", lens: () => "bachelors" }] : []),
+      { value: "science", label: "科技相关就业", lens: () => scienceLens(data) },
+      ...(counties ? [{ value: "broadband", label: "固定宽带", lens: () => "broadband" }] : []),
+      { value: "terrain", label: "地形", lens: () => null },
     ],
   });
 
   // --- science yield --------------------------------------------------------------------------------------------
-  const sBody = section(el, { title: "The Science yield", note: `${esc(sci?.description || "Workers in professional, scientific & technical services and information.")} Metros of ${count3(METRO_MIN)}+ people for the share ranking.` });
+  const sBody = section(el, { title: "科技产出", note: `${esc(sci?.description || "纳入科技产出的就业行业见年鉴。")} 占比榜覆盖 ${count3(METRO_MIN)} 人及以上城市。` });
   const sHost = document.createElement("div");
   let mode = "share";
-  segmented(sBody, { label: "Rank by", value: mode, options: [{ value: "share", label: "Share of jobs" }, { value: "abs", label: "Most workers" }], onChange: (v) => { mode = v; drawSci(); } });
+  segmented(sBody, { label: "排序依据", value: mode, options: [{ value: "share", label: "就业占比" }, { value: "abs", label: "就业人数" }], onChange: (v) => { mode = v; drawSci(); } });
   const sMap = document.createElement("button");
   sMap.type = "button";
   sMap.className = "adv-mini";
-  sMap.textContent = "Colour the map by science jobs";
+  sMap.textContent = "显示科技就业滤镜";
   sMap.addEventListener("click", () => picker.set("science"));
   sBody.querySelector(".adv-seg")?.after(sMap);
   sBody.appendChild(sHost);
@@ -62,8 +62,8 @@ export function mount(ctx) {
     sHost.innerHTML = "";
     const list = mode === "abs" ? topBy(metros.rows, (r) => r.v.y_science, { n: 12 }) : topBy(metros.rows, share, { n: 12, min: METRO_MIN });
     barList(sHost, {
-      rank: true, ariaLabel: "Science leaders",
-      rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: mode === "abs" ? pct(share(x.r)) : `×${(share(x.r) / usShare).toFixed(2)} U.S.`, value: x.v, text: mode === "abs" ? count3(x.v) : pct(x.v), color: sci?.color, row: x.r })),
+      rank: true, ariaLabel: "科技就业领先城市",
+      rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: mode === "abs" ? pct(share(x.r)) : `×${(share(x.r) / usShare).toFixed(2)} 全国`, value: x.v, text: mode === "abs" ? count3(x.v) : pct(x.v), color: sci?.color, row: x.r })),
       onHover: (r) => link.hover(r ? rowsHighlight(metros, [r.row]) : null),
       onClick: (r) => metros.focus(r.row),
     });
@@ -71,37 +71,37 @@ export function mount(ctx) {
   drawSci();
 
   if (!counties) {
-    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">counties.json is not built, so the county charts are missing.</p>`);
-    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["acs_1yr"], []));
+    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">暂无县级数据。</p>`);
+    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["cn_census"], []));
     return {};
   }
 
   // --- degrees vs income ----------------------------------------------------------------------------------------
-  const dBody = section(el, { title: "Degrees and income", note: "Share of adults with a bachelor's degree or more against median household income; colour = broadband. Drag to select; hover the map to find a place." });
+  const dBody = section(el, { title: "学历与收入", note: "横轴为大专及以上占比，纵轴为人均可支配收入，颜色表示固定宽带普及率。拖动框选可在地图高亮。" });
   const dCtl = document.createElement("div");
   dCtl.className = "adv-row";
   dBody.appendChild(dCtl);
   let level = "counties";
-  segmented(dCtl, { label: "Places", value: level, options: [{ value: "counties", label: "Counties" }, { value: "metros", label: "Metros" }], onChange: (v) => { level = v; drawDeg(); } });
+  segmented(dCtl, { label: "地区", value: level, options: [{ value: "counties", label: "县级行政区" }, { value: "metros", label: "城市" }], onChange: (v) => { level = v; drawDeg(); } });
   const lv = () => data.levels[level];
   const inc = (r) => (level === "counties" ? r.v.income : r.v.median_income);
   const bbDom = robustDomain(counties.rows.map((r) => r.v.broadband), 0.02) || [0.7, 0.95];
   const bbColor = colorScale({ type: "seq", domain: bbDom, ramp: RAMPS.seq });
   const scatter = createScatter(dBody, {
     height: 300, points: [],
-    x: { label: "Adults with a degree", fmt: (v) => fmtShort("pct", v) },
-    y: { label: "Median household income", fmt: money, log: true },
-    size: { label: "Population", fmt: count3, max: 14, min: 1.4 },
-    color: (c) => bbColor(c), colorLabel: "Broadband", colorFmt: (v) => pct(v),
+    x: { label: "大专及以上占比", fmt: (v) => fmtShort("pct", v) },
+    y: { label: "人均可支配收入", fmt: money, log: true },
+    size: { label: "人口", fmt: count3, max: 14, min: 1.4 },
+    color: (c) => bbColor(c), colorLabel: "固定宽带", colorFmt: (v) => pct(v),
     onHover: (p) => link.hover(p ? rowsHighlight(lv(), [p.row]) : null),
     onClick: (p) => lv().focus(p.row),
     onBrush: (set) => {
       const sel = set ? lv().rows.filter((r) => set.has(r.key)) : [];
       link.base(sel.length ? rowsHighlight(lv(), sel, { dim: true }) : null, { frame: sel.length > 1 });
-      selInfo.innerHTML = sel.length ? `<b>${int(sel.length)}</b> ${level} · ${count3(sel.reduce((a, r) => a + (r.v.population || 0), 0))} people ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>` : "";
+      selInfo.innerHTML = sel.length ? `<b>${int(sel.length)}</b> ${data.levels[level].label} · ${count3(sel.reduce((a, r) => a + (r.v.population || 0), 0))} 人 ${frameBtn()}<button type="button" class="adv-mini" data-clear>清除</button>` : "";
     },
   });
-  dBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.seq, domain: bbDom, fmt: (v) => fmtShort("pct", v), label: "Households with broadband" }));
+  dBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.seq, domain: bbDom, fmt: (v) => fmtShort("pct", v), label: "每百人固定宽带接入" }));
   const selInfo = document.createElement("div");
   selInfo.className = "adv-brushinfo";
   dBody.appendChild(selInfo);
@@ -118,35 +118,35 @@ export function mount(ctx) {
   drawDeg();
 
   // --- broadband ------------------------------------------------------------------------------------------------
-  const bBody = section(el, { title: "Who is offline", note: "Counties by the share of households with any broadband subscription (cable, fibre, DSL, satellite or a cellular data plan). Hover a bar to outline those counties." });
+  const bBody = section(el, { title: "固定宽带普及分布", note: "按每百人固定宽带接入用户数分组。悬停图表可在地图定位。" });
   const bHost = document.createElement("div");
   bBody.appendChild(bHost);
   const bbHist = histogram(bHost, {
     values: counties.rows.map((r) => ({ key: r.key, v: r.v.broadband })), bins: 30, domain: [0.5, 1], height: 120,
-    fmt: (v) => fmtShort("pct", v), unitLabel: "counties", label: "Histogram of county broadband shares",
+    fmt: (v) => fmtShort("pct", v), unitLabel: "县级行政区", label: "县级固定宽带普及率分布",
     colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: RAMPS.seq })(t),
     onHover: (bin) => link.hover(bin ? rowsHighlight(counties, bin.keys.map((k) => counties.byKey.get(k)), { dim: true }) : null),
   });
   createTable(bBody, {
-    caption: "County broadband", rank: true, maxHeight: 240, search: "Search counties",
+    caption: "县级固定宽带普及率", rank: true, maxHeight: 240, search: "搜索县级行政区",
     rows: counties.rows.filter((r) => fin(r.v.broadband)),
     columns: [
-      { key: "name", label: "County", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
-      { key: "population", label: "People", value: (r) => r.v.population, text: (r) => count3(r.v.population) },
-      { key: "broadband", label: "Broadband", value: (r) => r.v.broadband, text: (r) => pct(r.v.broadband), bar: { max: 1, color: "rgba(74,134,214,.4)" } },
-      { key: "bachelors", label: "Degrees", value: (r) => r.v.bachelors, text: (r) => pct(r.v.bachelors) },
+      { key: "name", label: "县级行政区", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
+      { key: "population", label: "人口", value: (r) => r.v.population, text: (r) => count3(r.v.population) },
+      { key: "broadband", label: "固定宽带", value: (r) => r.v.broadband, text: (r) => pct(r.v.broadband), bar: { max: 1, color: "rgba(74,134,214,.4)" } },
+      { key: "bachelors", label: "学历", value: (r) => r.v.bachelors, text: (r) => pct(r.v.bachelors) },
     ],
     sort: { key: "broadband", dir: "asc" },
     onHover: (r) => link.hover(r ? rowsHighlight(counties, [r]) : null),
     onClick: (r) => counties.focus(r),
   });
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["acs_1yr", "acs_5yr"], [
-    "Science workers are counted where they live (ACS), not where they work, and cover whole industries (a law firm's receptionist counts; a hospital's researcher does not).",
-    `Degrees and broadband are ${esc(data.countyVintage)} county figures; metro values here are population-weighted roll-ups of their counties.`,
-    "The Science jobs map colours metro and micro areas only (grey hexes are outside them), because the yields come from 1-year ACS data that skip small places.",
-    "Broadband means any paid subscription, including a phone data plan: it measures access at home, not speed.",
-    ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest counties are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["cn_census", "cn_culture", "cn_economy"], [
+    "科技产出按指定行业的就业居民统计。",
+    `城市学历和宽带指标按县级人口加权汇总。`,
+    "科技就业滤镜按城市数据着色，灰色表示缺测。",
+    "固定宽带普及率采用省级每百人固定宽带接入用户数。",
+    ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} 个县级行政区暂无可高亮地格。`] : []),
   ]));
 
   return {

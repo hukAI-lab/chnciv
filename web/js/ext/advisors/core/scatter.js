@@ -2,7 +2,7 @@
 //
 // createScatter(host, opts) → {update(opts), setHot(key), setSelected(Set|null), destroy()}
 // opts:
-//   points: [{key, x, y, s?, c?, label, sub?}]     s = size value, c = colour value (or css colour with colorIsCss)
+//   个数据点： [{key, x, y, s?, c?, label, sub?}]     s = size value, c = colour value (or css colour with colorIsCss)
 //   x / y: {label, fmt(v), log, domain?}            axes (non-positive values are dropped on a log axis)
 //   size: {label, fmt, max = 13, min = 2} | null    radius ∝ √s
 //   color: (c, point) → css | null                  default: gold
@@ -55,8 +55,8 @@ export function createScatter(host, opts) {
       r: o.size ? rmin + (rmax - rmin) * Math.sqrt(clamp((fin(p.s) ? p.s : 0) / smax, 0, 1)) : o.radius || 3,
     })).sort((a, b) => b.r - a.r);
     root._count = valid.length;
-    cv.setAttribute("aria-label", o.ariaLabel || `Scatter plot of ${valid.length} points: ${o.y?.label || "y"} against ${o.x?.label || "x"}`);
-    hint.textContent = o.brush === false ? "" : `${valid.length.toLocaleString("en-US")} points · drag to select`;
+    cv.setAttribute("aria-label", o.ariaLabel || `散点图 · ${valid.length} 个数据点： ${o.y?.label || "y"} 与 ${o.x?.label || "x"}`);
+    hint.textContent = o.brush === false ? "" : `${valid.length.toLocaleString("en-US")} 个数据点 · 拖动框选`;
     draw();
   }
 
@@ -95,11 +95,11 @@ export function createScatter(host, opts) {
     c.fillStyle = "rgba(236,208,142,.9)";
     c.font = "11px 'Palatino Linotype', Palatino, Georgia, serif";
     c.textAlign = "center";
-    c.fillText(`${o.x?.label || ""}${sx.log ? " (log)" : ""}`, (M.l + W - M.r) / 2, H - 9);
+    c.fillText(`${o.x?.label || ""}${sx.log ? "（对数）" : ""}`, (M.l + W - M.r) / 2, H - 9);
     c.save();
     c.translate(11, (M.t + H - M.b) / 2);
     c.rotate(-Math.PI / 2);
-    c.fillText(`${o.y?.label || ""}${sy.log ? " (log)" : ""}`, 0, 0);
+    c.fillText(`${o.y?.label || ""}${sy.log ? "（对数）" : ""}`, 0, 0);
     c.restore();
     // reference lines
     c.save();

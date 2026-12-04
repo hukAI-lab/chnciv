@@ -3,16 +3,18 @@
 //
 // To re-render with the site's name, edit CONFIG and press Render again.
 export const CONFIG = {
-  title: "The United States",
-  subtitle: "as a strategy game — built from real public data",
-  url: "karpathy.ai/usaciv", // shown big on the end card ("" shows the cta line instead)
-  cta: "Open source · link below", // shown on the end card instead while url is empty ("" hides the line)
+  title: "中华",
+  subtitle: "以公开数据绘制的中国策略地图",
+  url: "chnciv", // shown big on the end card ("" shows the cta line instead)
+  cta: "开源中国策略地图", // shown on the end card instead while url is empty ("" hides the line)
 };
 
 import {
   titleCard, endCard, caption, chip, lensLegend, cityPanel, caravans, routeGlow, pulseRing, vignette, darken,
   win, smooth, easeInOut, lerp, clamp01,
 } from "./overlays.js";
+import { compact, int, money } from "../../js/format.js";
+import { oneIn } from "../../js/ext/cityView/citizens.js";
 import { badgeOf, cityDistricts } from "../../js/ext/cityView/districts.js";
 
 export const FPS = 30;
@@ -20,24 +22,13 @@ export const W = 1920, H = 1080;
 const FADE = 0.45; // crossfade between shots, s
 
 // --- number formatting ------------------------------------------------------------------------------------------
-const money = (v) => {
-  if (v >= 1e12) return `$${(v / 1e12).toFixed(2)} trillion`;
-  if (v >= 1e9) return `$${(v / 1e9).toFixed(1)} billion`;
-  return `$${(v / 1e6).toFixed(0)} million`;
-};
-const moneyShort = (v) => (v >= 1e12 ? `$${(v / 1e12).toFixed(2)}T` : v >= 1e9 ? `$${(v / 1e9).toFixed(0)}B` : `$${(v / 1e6).toFixed(0)}M`);
-const people = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} million` : `${Math.round(v / 1e3)}K`);
-const peopleShort = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${Math.round(v / 1e3)}K`);
-const int = (v) => Math.round(v).toLocaleString("en-US");
-function oneIn(share) {
-  if (!(share > 0)) return "none";
-  if (share >= 0.3) return `${Math.round(share * 10)} in 10`;
-  return `1 in ${Math.round(1 / share)}`;
-}
+const moneyShort = money;
+const people = compact;
+const peopleShort = compact;
 const stripParen = (s) => String(s || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim();
 // Short on-screen names for a few sources (the full titles are in sources.json and the app's Almanac); the year,
 // when the title has one, is read from the title.
-const SHORT = { etopo: "NOAA ETOPO1", nlcd: "USGS NLCD", acs_5yr: "Census ACS 5-year", acs_1yr: "Census ACS 1-year" };
+const SHORT = { cn_dem: "ETOPO1 高程", cn_landcover: "EarthEnv 地表覆盖", cn_census: "人口普查", cn_economy: "经济与常住人口" };
 function srcLabel(s) {
   if (!s) return "";
   if (!SHORT[s.id]) return stripParen(s.title);
@@ -84,7 +75,7 @@ function gatherFacts(stage) {
   const css = { w: W / stage.dpr, h: H / stage.dpr };
   const homeRpx = Math.min((css.w * 0.94) / (x1 - x0 + 2 * g.R), (css.h * 0.9) / (y1 - y0 + 2 * g.R)) * g.R;
   const src = new Map(data.sources.map((s) => [s.id, s]));
-  const city = (name) => data.cities.find((c) => c.name === name && c.metro);
+  const city = (name) => data.cities.find((c) => c.id === name);
   return { land, homeRpx, src, city, css };
 }
 
@@ -124,16 +115,16 @@ export function buildStoryboard(stage, cfg = CONFIG) {
     render: (t) => [{ view: camAt({ x: 1700, y: 1420, rpx: 30 }, { x: 1520, y: 1560, rpx: 37 }, glide(t / (ROCK_T + 0.2))) }],
     overlay(ctx, t) {
       caption(ctx, W, H, {
-        kicker: "Terrain",
-        title: "Every hex from real data",
-        sub: "Elevation and land cover paint the map",
+        kicker: "地形",
+        title: "以数据绘制六边形",
+        sub: "格网高程与地表覆盖",
         source: [etopo, nlcd].filter(Boolean).map(srcLabel).join(" · "),
       }, win(t, 0.45, ROCK_T + 0.05, 0.45, 0.3), clamp01((t - 0.45) / 0.6));
     },
   });
 
   // 3. Cities: up the Northeast corridor into New York, which ends on the right third, vertically centred. ----------
-  const ny = F.city("New York");
+  const ny = F.city("110000");
   const NY_T = T_LENS - T_NY;
   const nyEnd = { x: ny.x - 60, y: ny.y + 10, rpx: 62 };
   // a slow westward drift (km/s) under the whole New York move, so the camera never parks before the pull-out
@@ -147,10 +138,10 @@ export function buildStoryboard(stage, cfg = CONFIG) {
       const [sx, sy] = frame.toScreen(ny.x, ny.y);
       pulseRing(ctx, sx, sy, frame.cam.scale * stage.R * 1.5 * 2.2, a, t);
       caption(ctx, W, H, {
-        kicker: "Cities",
+        kicker: "城市",
         title: ny.name,
-        sub: `${money(ny.gdp)} GDP · ${people(ny.population)} people`,
-        source: `Metro GDP: BEA ${ny.gdp_year} · population: Census ${data.nation.vintage}`,
+        sub: `${money(ny.gdp)} GDP · ${people(ny.population) } 人`,
+        source: `地区生产总值 ${ny.gdp_year} · ${data.nation.vintage}`,
       }, a, clamp01((t - 1.3) / 0.6));
     },
   });
@@ -202,23 +193,23 @@ export function buildStoryboard(stage, cfg = CONFIG) {
       const cur = LENSES[k > 0.5 ? i + 1 : i];
       const s = src.get(cur.source);
       caption(ctx, W, H, {
-        kicker: "Lenses",
-        title: `${nLens} lenses`,
-        sub: "Colour the map by income, degrees, broadband, faith…",
+        kicker: "滤镜",
+        title: `${nLens} 个专题滤镜`,
+        sub: "收入、学历、固定宽带与方言文化圈",
         source: `${cur.name}: ${s ? srcLabel(s) : cur.source}`,
       }, whole, clamp01((t - 0.55) / 0.6));
     },
   });
 
   // 5. Tile improvements: dive from the whole map into Puget Sound, then the layers come in one by one. -----------
-  const sea = F.city("Seattle");
+  const sea = F.city("310000");
   const infra = data.infrastructure, mil = data.military, won = data.wonders;
   const IMP_T = T_CITY - T_IMP, ZI = 1.0;
   const STAGES = [
-    { at: 1.05, on: { roads: true, rail: true }, chip: { icon: "t-road", label: "Interstates & railroads", sub: stripParen(infra.vintage.roads) } },
-    { at: 1.75, on: { hubs: true }, chip: { icon: "d-harbor", label: `U.S.: ${infra.ports.length} ports · ${infra.airports.length} airports`, sub: "Ranked by USACE tonnage and FAA boardings" } },
-    { at: 2.45, on: { military: true }, chip: { icon: "m-army", label: `${int(mil.installations.length)} military sites nationwide`, sub: stripParen(mil.vintage.installations) } },
-    { at: 3.15, on: { wonders: true }, chip: { icon: "w-landmark", label: `${won.wonders.length} wonders nationwide`, sub: "Top parks by visits, R&D universities, landmarks" } },
+    { at: 1.05, on: { roads: true, rail: true }, chip: { icon: "t-road", label: "公路与铁路", sub: stripParen(infra.vintage.roads) } },
+    { at: 1.75, on: { hubs: true }, chip: { icon: "d-harbor", label: `${infra.ports.length} 个港口 · ${infra.airports.length} 个机场`, sub: "按年度吞吐量展示" } },
+    { at: 2.45, on: { military: true }, chip: { icon: "m-army", label: `${int(mil.installations.length)} 处历史遗迹`, sub: stripParen(mil.vintage.installations) } },
+    { at: 3.15, on: { wonders: true }, chip: { icon: "w-landmark", label: `${won.wonders.length} 座中国奇观`, sub: "国家公园、山水名胜、高校与文明地标" } },
   ];
   const layersAt = (n) => Object.assign({}, ...STAGES.slice(0, n).map((s) => s.on));
   const pugA = { x: sea.x - 55, y: sea.y + 5, rpx: 62 };
@@ -258,7 +249,7 @@ export function buildStoryboard(stage, cfg = CONFIG) {
   });
 
   // 6. A city screen: fly down the coast to San Jose and open its City View. ------------------------------------
-  const sj = F.city("San Jose");
+  const sj = F.city("440300");
   const cv = stage.cityView(sj.id);
   const bb = cv.model.bbox;
   const cit = data.citizens.cities[sj.id];
@@ -273,21 +264,21 @@ export function buildStoryboard(stage, cfg = CONFIG) {
   // it a lower bound), and the leading industry inside it by name.
   const lqLine = (d) => {
     if (d.lq == null) return d.subName || "";
-    const lead = d.subName ? ` · led by ${d.subName.charAt(0).toLowerCase()}${d.subName.slice(1)}` : "";
-    return `${d.lower_bound ? "≥" : ""}${d.lq.toFixed(1)}× the U.S. share of jobs${lead}`;
+    const lead = d.subName ? ` · 主要行业 ${d.subName.charAt(0).toLowerCase()}${d.subName.slice(1)}` : "";
+    return `${d.lower_bound ? "≥" : ""}${d.lq.toFixed(1)} 倍于全国就业占比${lead}`;
   };
   const panel = {
     name: sj.name,
     full: sj.full,
     badge: badge && badge.district ? { label: badge.label, color: badge.color, icon: badge.icon } : null,
-    stats: [[peopleShort(sj.population), "people"], [moneyShort(sj.gdp), `GDP ${sj.gdp_year}`], [`$${int(sj.median_income)}`, "median income"]],
-    highlight: spec ? `Glowing: ${specLabel.toLowerCase()}` : "",
+    stats: [[peopleShort(sj.population), "people"], [moneyShort(sj.gdp), `GDP ${sj.gdp_year}`], [moneyShort(sj.median_income), "人均可支配收入"]],
+    highlight: spec ? `高亮：${specLabel.toLowerCase()}` : "",
     rows: [
-      { label: sj.name, figs: figs(cit.workforce.figures), hi: spec?.key, ratio: spec ? `${oneIn(spec.share)} workers` : "" },
-      { label: "United States", figs: figs(natW.figures), hi: spec?.key, ratio: spec ? `${oneIn(spec.national)} workers` : "" },
+      { label: sj.name, figs: figs(cit.workforce.figures), hi: spec?.key, ratio: spec ? `${oneIn(spec.share)?.text || ""}` : "" },
+      { label: "全国", figs: figs(natW.figures), hi: spec?.key, ratio: spec ? `${oneIn(spec.national)?.text || ""}` : "" },
     ],
     districts: dists.map((d) => ({ icon: d.icon, name: d.name, line: lqLine(d) })),
-    source: `Census ${data.citizens.vintage} · BEA GDP · ${data.districts.vintage}`,
+    source: `${data.citizens.vintage} · 地区生产总值 · ${data.districts.vintage}`,
   };
   const CITY_T = T_TRADE - T_CITY, FLY = 1.7, CITY_IN = 0.6;
   // frame: the metro in the left part of the frame (the panel covers the right 45%)
@@ -331,7 +322,6 @@ export function buildStoryboard(stage, cfg = CONFIG) {
   const zone = new Map(trade.zones.map((z) => [z.id, z]));
   const top = trade.routes[0];
   const topRt = stage.model.routes.find((r) => r.route === top);
-  const minKm = /at least (\d+)\s*km/.exec(trade.rule)?.[1];
   const TRADE_T = T_END - T_TRADE;
   const za = zone.get(top.a), zb = zone.get(top.b);
   const topMid = topRt ? { x: (topRt.pts[0] + topRt.pts[topRt.pts.length - 2]) / 2, y: (topRt.pts[1] + topRt.pts[topRt.pts.length - 1]) / 2 } : { x: ny.x, y: ny.y };
@@ -356,10 +346,10 @@ export function buildStoryboard(stage, cfg = CONFIG) {
       caravans(ctx, stage.model.routes, frame.toScreen, t, smooth((t - 0.4) / 0.5), 1.3);
       routeGlow(ctx, topRt, frame.toScreen, t, win(t, 0.25, TRADE_T, 0.4, 0.4), 7);
       caption(ctx, W, H, {
-        kicker: "Trade routes",
-        title: `${trade.routes.length} largest interstate freight flows`,
-        sub: `#1: ${za?.short} ↔ ${zb?.short} (${int(top.dist_km)} km), ${money(top.value_musd * 1e6)} a year`,
-        source: `Between states${minKm ? `, ${minKm} km+ apart` : ""} · Freight Analysis Framework ${trade.vintage}`,
+        kicker: "货运廊道",
+        title: `${trade.routes.length} 条主要省际货运廊道`,
+        sub: `#1: ${za?.short} ↔ ${zb?.short} (${int(top.dist_km)} km), ${money(top.value_cny)}/年`,
+        source: `省际货运 · ${trade.vintage}`,
       }, win(t, 0.45, TRADE_T - 0.05, 0.45, 0.3), clamp01((t - 0.45) / 0.6));
     },
   });
@@ -379,7 +369,7 @@ export function buildStoryboard(stage, cfg = CONFIG) {
       caravans(ctx, stage.model.routes, frame.toScreen, t + TRADE_T, 1 - 0.7 * smooth(t / 0.7), 1.3);
       darken(ctx, W, H, 0.55 * smooth(t / 0.5));
       vignette(ctx, W, H, 0.9 * smooth(t / 0.5));
-      endCard(ctx, W, H, cfg, { facts: `${data.sources.length} public data sources · every number traceable`, fallback: cfg.cta },
+      endCard(ctx, W, H, cfg, { facts: `${data.sources.length} 项公开数据来源`, fallback: cfg.cta },
         smooth((t - 0.1) / 0.5), clamp01((t - 0.15) / 0.6));
     },
   });

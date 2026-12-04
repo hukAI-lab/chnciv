@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Art gallery — United States atlas (dev)</title>
+  <title>美术画廊 · chnciv（开发预览）</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="data:,">
   <style>
@@ -43,20 +43,20 @@
 </head>
 <body>
   <header>
-    <h1>Art gallery</h1>
+    <h1>美术画廊</h1>
     <nav>
-      <a href="#terrain">Terrain</a><a href="#scene">Landscape</a><a href="#cities">Cities</a><a href="#water">Water</a>
-      <a href="#layers">Map layers</a><a href="#sites">Sites</a><a href="#citizens">Citizens</a>
-      <a href="#icons">Icons</a><a href="#banners">Banners</a><a href="trailer.html">Trailer</a>
+      <a href="#terrain">地形</a><a href="#scene">景观</a><a href="#cities">城市</a><a href="#water">水域</a>
+      <a href="#layers">图层</a><a href="#sites">地点</a><a href="#citizens">市民</a>
+      <a href="#icons">图标</a><a href="#banners">铭牌</a><a href="trailer.html">宣传片</a>
     </nav>
     <span class="spacer"></span>
-    <label><input type="checkbox" id="opt-outline"> hex outlines</label>
-    <label><input type="checkbox" id="opt-light"> light page</label>
-    <label><input type="checkbox" id="opt-lod" checked> LOD labels</label>
-    <button id="btn-reload" title="Reload the page (re-imports the art modules)">Reload art</button>
+    <label><input type="checkbox" id="opt-outline"> 六边形轮廓</label>
+    <label><input type="checkbox" id="opt-light"> 浅色背景</label>
+    <label><input type="checkbox" id="opt-lod" checked> 显示缩放级别</label>
+    <button id="btn-reload" title="重新加载页面和绘图模块">重新加载</button>
   </header>
   <main id="gallery">
-    <p class="muted" id="status">Rendering…</p>
+    <p class="muted" id="status">正在绘制…</p>
   </main>
   <script type="module" src="gallery.js"></script>
 </body>
