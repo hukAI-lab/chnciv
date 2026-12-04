@@ -7,6 +7,53 @@ const el = () => document.getElementById("tooltip");
 
 const nameOf = (table, id) => table.find((t) => t.id === id)?.name;
 
+function formatAdminLines(raw, o, i, city) {
+  const stName = raw.states[o].name;
+  const primary = raw.county[i] >= 0 ? raw.counties[raw.county[i]] : null;
+  const rawIdxs = raw.cell_counties?.[i] || raw.cell_counties?.[String(i)];
+  const items = (Array.isArray(rawIdxs) && rawIdxs.length ? rawIdxs : primary ? [raw.county[i]] : [])
+    .map((k) => raw.counties[k])
+    .filter(Boolean);
+  if (!items.length) return [esc(stName)];
+
+  const prefCity = (city && items.some((c) => c.city === city.name) ? city.name : primary?.city || items[0]?.city) || "";
+  const prefix = [stName];
+  if (prefCity && prefCity !== stName && !prefCity.startsWith(stName)) prefix.push(prefCity);
+
+  const mainItems = prefCity ? items.filter((c) => c.city === prefCity) : items;
+  const otherItems = prefCity ? items.filter((c) => c.city && c.city !== prefCity) : [];
+  const last = prefix[prefix.length - 1];
+  const cleanNames = (arr) =>
+    [...new Set(arr.map((c) => c.name).filter((n) => n && n !== last && !n.startsWith(stName + "省")))];
+
+  const mainNames = cleanNames(mainItems);
+  const out = [];
+  if (mainNames.length <= 1) {
+    const line = mainNames.length === 1 ? [...prefix, mainNames[0]] : prefix;
+    out.push(line.map(esc).join(" · "));
+  } else if (mainNames.length <= 3) {
+    out.push(`${prefix.map(esc).join(" · ")} · ${mainNames.map(esc).join("、")}`);
+  } else {
+    out.push(prefix.map(esc).join(" · "));
+    const shown = mainNames.length <= 7 ? mainNames : mainNames.slice(0, 6);
+    const tail = mainNames.length > 7 ? ` 等 ${mainNames.length} 区县` : "";
+    out.push(`<span class="muted">涵盖：</span>${shown.map(esc).join("、")}${tail}`);
+  }
+  if (otherItems.length) {
+    const otherLabels = [];
+    for (const c of otherItems) {
+      const label = c.city && c.city !== c.name && !c.city.startsWith(stName) ? `${c.city.replace(/市$/, "")}${c.name}` : c.name;
+      if (label && !otherLabels.includes(label)) otherLabels.push(label);
+    }
+    if (otherLabels.length) {
+      const shown = otherLabels.slice(0, 3).map(esc).join("、");
+      const tail = otherLabels.length > 3 ? ` 等 ${otherLabels.length} 处` : "";
+      out.push(`<span class="muted">格内另含：${shown}${tail}</span>`);
+    }
+  }
+  return out;
+}
+
 export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
   const raw = w.raw;
   const lines = [];
@@ -25,13 +72,7 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
   }
   const o = raw.owner[i];
   if (o >= 0) {
-    const cObj = raw.county[i] >= 0 ? raw.counties[raw.county[i]] : null;
-    const stName = raw.states[o].name;
-    const parts = [stName];
-    const cityName = cObj?.city;
-    if (cityName && cityName !== stName && !cityName.startsWith(stName)) parts.push(cityName);
-    if (cObj?.name && cObj.name !== parts[parts.length - 1] && !cObj.name.startsWith(stName + "省")) parts.push(cObj.name);
-    lines.push(parts.map(esc).join(" · "));
+    lines.push(...formatAdminLines(raw, o, i, city));
     if (lens) lines.push(`${glyph(lens, 13)} ${esc(lens.name)}: <b>${formatLensValue(lens, lens.values[i])}</b>`);
   } else if (o === FOREIGN) {
     lines.push(`<span class="muted">境外地区</span>`);

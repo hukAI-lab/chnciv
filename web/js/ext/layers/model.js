@@ -8,9 +8,11 @@
 //   visibleSites(model, layerId, Rpx) → items drawn at this zoom (decluttered, cached per zoom bucket)
 //   wonderMotif(wonder) → the sprite motif for a wonders.json row (WONDER_MOTIF_BY_ID, else a generic one by kind)
 //
-// Sites whose true hex is a city tile (or a big metro's spill tile, or the hexes its banner covers) are drawn on the
-// nearest free hex one ring out, leaning toward their true point; item.cell stays the true hex and item.drawCell is
-// where the glyph stands (item.nudged = true). Tooltips always describe the true site.
+// Sites stay on their own true hex whenever possible (using the outer rim on city/spill hexes and avoiding the
+// banner-adjacent south rim above major cities). Ports and airports on busy city cores may step one ring out,
+// strictly constrained to their true direction so landmarks never jump across quadrants or provinces.
+// Dense clusters of universities within 12 km (or on the same hex) aggregate into one campus-cluster marker
+// whose tooltip lists every member university.
 import { prepareNetwork, prepareRoutes, portTier, airportTier } from "../../render/art/improvements.js";
 import { prepareCellSet, fortKind, isAirfieldName } from "../../render/art/sites.js";
 import { metroSpill } from "../../render/art/city.js";
@@ -48,9 +50,67 @@ export function wonderMotif(x) {
 
 // Slots inside a hex, in hex radii from the centre: the centre (only when the hex has no city and no resource), then
 // a ring, preferring the lower half (city banners stand above the city tile).
-// In a city hex the ring sits further out (0.64 R) so sites flank the city tile rather than cover it.
+// In a city/spill hex the ring sits further out (0.64 R) so sites flank the skyline rather than cover it.
 const ring = (r) => [90, 30, 150, 330, 210, 270].map((deg) => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180), deg]);
 const RING = ring(0.52), CITY_RING = ring(0.64);
+const UNI_CLUSTER_KM = 12;
+const UNI_SHORT = {
+  清华大学: "清华", 北京大学: "北大", 北京航空航天大学: "北航", 北京理工大学: "北理工",
+  上海交通大学: "上海交大", 同济大学: "同济", 复旦大学: "复旦",
+  东南大学: "东南", 南京大学: "南大", 武汉大学: "武大", 华中科技大学: "华中科大",
+};
+
+function uniShort(name) {
+  return UNI_SHORT[name] || String(name || "").replace(/大学$/, "");
+}
+
+function clusterUniversities(w, list) {
+  const unis = [];
+  const rest = [];
+  for (const x of list) (x.kind === "university" ? unis : rest).push(x);
+  if (unis.length < 2) return list;
+
+  const used = new Array(unis.length).fill(false);
+  const grouped = [];
+  for (let i = 0; i < unis.length; i++) {
+    if (used[i]) continue;
+    const comp = [unis[i]];
+    used[i] = true;
+    for (let q = 0; q < comp.length; q++) {
+      const a = comp[q];
+      for (let j = 0; j < unis.length; j++) {
+        if (used[j]) continue;
+        const b = unis[j];
+        if (a.state && b.state && a.state !== b.state) continue;
+        const sameCell = a.cell === b.cell;
+        const close = Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(b.x) && Number.isFinite(b.y)
+          && Math.hypot(a.x - b.x, a.y - b.y) <= UNI_CLUSTER_KM;
+        if (sameCell || close) {
+          used[j] = true;
+          comp.push(b);
+        }
+      }
+    }
+    if (comp.length === 1) {
+      grouped.push(comp[0]);
+      continue;
+    }
+    comp.sort((a, b) => (a.rank || 99) - (b.rank || 99));
+    const lead = comp[0];
+    const xs = comp.map((u) => u.x).filter(Number.isFinite);
+    const ys = comp.map((u) => u.y).filter(Number.isFinite);
+    const cx = xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : w.grid.cx(lead.cell);
+    const cy = ys.length ? ys.reduce((s, v) => s + v, 0) / ys.length : w.grid.cy(lead.cell);
+    const anchor = w.grid.cellAt(cx, cy);
+    const cell = anchor >= 0 && !w.water?.[anchor] ? anchor : lead.cell;
+    const shorts = comp.map((u) => uniShort(u.name));
+    const label = comp.length === 2 ? `${shorts[0]}·${shorts[1]}`
+      : comp.length === 3 ? `${shorts[0]}·${shorts[1]}·${shorts[2]}`
+      : `${shorts[0]}·${shorts[1]}等${comp.length}校`;
+    grouped.push({ ...lead, cell, x: cx, y: cy, short: label, cluster: comp });
+  }
+  return [...rest, ...grouped];
+}
 
 // Zoom rules (hex radius in css px) and sizes (css px), per site kind. Exported for the gallery and the docs.
 export const SITE_RULES = {
@@ -99,9 +159,10 @@ export function createModel(w) {
       m.ranges = (data?.ranges || []).filter((r) => Array.isArray(r.cells) && r.cells.length).map((r) => ({ range: r, ...prepareCellSet(w, r.cells) }));
       m.rangeById = new Map(m.ranges.map((r) => [r.range.id, r]));
     } else if (name === "wonders") {
-      m.wonders = (data?.wonders || []).filter(okCell(w)).map((x, k) => ({
+      const grouped = clusterUniversities(w, (data?.wonders || []).filter(okCell(w)));
+      m.wonders = grouped.map((x, k) => ({
         kind: "wonder", data: x, cell: x.cell, wkind: x.kind, prio: (x.rank || 99) * 4 + k * 0.01, minRpx: SITE_RULES.wonder.minRpx(),
-        pref: 90, variant: hashStr(x.id) % 3, motif: wonderMotif(x),
+        pref: towards(w, x, 90), variant: hashStr(x.id) % 3, motif: wonderMotif(x),
       }));
       m.parks = (data?.wonders || []).filter((x) => Array.isArray(x.cells) && x.cells.length > 1)
         .map((x) => ({ wonder: x, ...prepareCellSet(w, x.cells) }));
@@ -164,95 +225,109 @@ const angDist = (a, b) => {
   return Math.min(d, 360 - d);
 };
 
-// Hexes a site should not stand on: city tiles, big metros' spill tiles, and the two hexes above a sizeable city where
-// its banner plate sits (banners are drawn over the map every frame, so a site there would be hidden).
+// Classify cells around cities instead of kicking every landmark off its own hex:
+// - cityCells: actual city tiles (wonders/forts stay on the lower/side rim; hubs may step 1 ring out directionally)
+// - spillCells: decorative metroSpill tiles (wonders/forts stay in their true hex on the outer rim; never displaced)
+// - bannerCells: the two hexes above a 250k+ city (sites stay in their true hex, avoiding the south edge under the banner)
 const BANNER_POP = 2.5e5;
-function blockedCells(w) {
-  const out = new Set(w.cityByCell.keys());
-  try { for (const c of metroSpill(w).keys()) out.add(c); } catch { /* no spill art: city tiles only */ }
+function cityZones(w) {
+  const cityCells = new Set(w.cityByCell.keys());
+  const spillCells = new Set();
+  try { for (const c of metroSpill(w).keys()) spillCells.add(c); } catch { /* no spill art */ }
+  const bannerCells = new Set();
   for (const [cell, city] of w.cityByCell) {
     if (!(city.population >= BANNER_POP)) continue;
     for (const d of [4, 5]) {
       const j = w.grid.neighbour(cell, d);
-      if (j >= 0) out.add(j);
+      if (j >= 0) bannerCells.add(j);
     }
   }
-  return out;
+  return { cityCells, spillCells, bannerCells };
 }
 
 /**
- * The hex to draw a site on: its own, or for a blocked hex the best free one: its own footprint nearby or one ring out,
- * and only when that ring is all taken (a dense metro on a coast) two rings out. Null-safe for sites without x/y.
+ * The hex to draw a site on: wonders and historic forts always stay on their own true hex so geographic
+ * bearings remain faithful; ports and airports on a dense city core may step one ring out strictly within
+ * their true directional sector (and preferring the same province).
  */
 const WATER_OK = new Set(["coast", "bridge", "dam"]);
-function chooseCell(m, it, blocked, load) {
+function chooseCell(m, it, zones, load) {
   const { grid } = m.w;
-  if (!blocked.has(it.cell)) return it.cell;
-  const tx = Number.isFinite(it.data.x) ? it.data.x : grid.cx(it.cell);
-  const ty = Number.isFinite(it.data.y) ? it.data.y : grid.cy(it.cell);
-  const own = new Set(Array.isArray(it.data.cells) ? it.data.cells : []);
-  const waterOk = it.kind === "port" || WATER_OK.has(it.motif); // a harbour, a bridge or a lighthouse may stand on water
-  const ring1 = new Set();
-  for (let d = 0; d < 6; d++) ring1.add(grid.neighbour(it.cell, d));
-  // a fort or park that spans several hexes may stand anywhere on its own ground nearby
-  for (const c of own) if (Math.hypot(grid.cx(c) - tx, grid.cy(c) - ty) < 2.6 * grid.R) ring1.add(c);
-  const pick = (cand, extra) => {
+  const keepTrue = it.kind === "wonder" || it.kind === "fort";
+  if (keepTrue || (!zones.cityCells.has(it.cell) && !zones.spillCells.has(it.cell))) return it.cell;
+  const cx0 = grid.cx(it.cell), cy0 = grid.cy(it.cell);
+  const tx = Number.isFinite(it.data.x) ? it.data.x : cx0;
+  const ty = Number.isFinite(it.data.y) ? it.data.y : cy0;
+  const hasDir = Math.hypot(tx - cx0, ty - cy0) >= 0.16 * grid.R;
+  const trueAng = hasDir ? (Math.atan2(ty - cy0, tx - cx0) * 180) / Math.PI : it.pref;
+  const waterOk = it.kind === "port" || WATER_OK.has(it.motif);
+  const trueOwner = m.w.raw?.owner?.[it.cell];
+  const ring1 = [];
+  for (let d = 0; d < 6; d++) {
+    const j = grid.neighbour(it.cell, d);
+    if (j >= 0) ring1.push(j);
+  }
+  const pick = (maxAng) => {
     let best = -1, bestS = Infinity;
-    for (const c of cand) {
-      if (!(c >= 0) || c === it.cell || blocked.has(c)) continue;
+    for (const c of ring1) {
+      if (zones.cityCells.has(c) || zones.spillCells.has(c) || zones.bannerCells.has(c)) continue;
       if (m.w.water?.[c] && !waterOk) continue;
-      const sc = Math.hypot(grid.cx(c) - tx, grid.cy(c) - ty) / grid.R + extra + (load.get(c) || 0) * 0.7 - (own.has(c) ? 0.4 : 0) +
-        (m.w.resources?.byCell?.get(c)?.length ? 0.3 : 0);
+      const nAng = (Math.atan2(grid.cy(c) - cy0, grid.cx(c) - cx0) * 180) / Math.PI;
+      if (maxAng != null && Number.isFinite(trueAng) && angDist(nAng, trueAng) > maxAng) continue;
+      const crossProv = trueOwner >= 0 && m.w.raw?.owner?.[c] >= 0 && m.w.raw.owner[c] !== trueOwner ? 0.8 : 0;
+      const sc = Math.hypot(grid.cx(c) - tx, grid.cy(c) - ty) / grid.R + (load.get(c) || 0) * 0.18 + crossProv +
+        (m.w.resources?.byCell?.get(c)?.length ? 0.25 : 0);
       if (sc < bestS) { bestS = sc; best = c; }
     }
     return best;
   };
-  let best = pick(ring1, 0);
-  if (best < 0) {
-    const ring2 = new Set();
-    for (const c of ring1) if (c >= 0) for (let d = 0; d < 6; d++) ring2.add(grid.neighbour(c, d));
-    best = pick(ring2, 0.5);
-  }
+  const best = pick(75);
   return best >= 0 ? best : it.cell;
 }
 
-/** Assign each site a hex (off city tiles) and a slot in it (highest priority first). */
+/** Assign each site a hex and a slot in it (highest priority first), keeping landmarks geographically true. */
 function place(m) {
   const { grid } = m.w;
   const R = grid.R;
   const all = [...m.wonders, ...m.installations, ...m.ports, ...m.airports].sort((a, b) => a.prio - b.prio);
   const res = m.w.resources?.byCell;
-  const blocked = blockedCells(m.w);
+  const zones = cityZones(m.w);
   const load = new Map(); // drawCell → sites so far
   for (const it of all) {
-    it.drawCell = chooseCell(m, it, blocked, load);
+    it.drawCell = chooseCell(m, it, zones, load);
     it.nudged = it.drawCell !== it.cell;
     load.set(it.drawCell, (load.get(it.drawCell) || 0) + 1);
   }
   const taken = new Map(); // drawCell → Set(slot index; -1 = centre)
   for (const it of all) {
     const cell = it.drawCell;
-    // sites sharing a hex are drawn smaller so each keeps its own slot
     const n = load.get(cell);
-    const isCity = m.w.cityByCell.has(cell);
-    it.k = Math.min(isCity ? 0.72 : 1, n >= 3 ? 0.6 : n === 2 ? 0.74 : 1);
+    const isCity = zones.cityCells.has(cell);
+    const isUrban = isCity || zones.spillCells.has(cell);
+    const isBannerAbove = !isCity && zones.bannerCells.has(cell);
+    it.k = Math.min(isCity ? 0.72 : isUrban ? 0.82 : 1, n >= 3 ? 0.6 : n === 2 ? 0.74 : 1);
     let t = taken.get(cell);
     if (!t) taken.set(cell, (t = new Set()));
-    const centreFree = !isCity && !(res && res.get(cell)?.length) && !t.has(-1);
+    const hasRes = !!(res && res.get(cell)?.length);
+    const centreFree = !isUrban && !hasRes && !t.has(-1);
     let slot = -1;
     if (!centreFree) {
-      // lean toward the true point (for a moved site: toward the city it belongs to)
-      const pref = it.nudged ? (Math.atan2(grid.cy(it.cell) - grid.cy(cell), grid.cx(it.cell) - grid.cx(cell)) * 180) / Math.PI : it.pref ?? 90;
+      const pref = it.nudged
+        ? (Math.atan2(grid.cy(it.cell) - grid.cy(cell), grid.cx(it.cell) - grid.cx(cell)) * 180) / Math.PI
+        : isBannerAbove ? (hasRes ? 330 : 270) : (it.pref ?? 90);
       let best = -1, bestD = Infinity;
       RING.forEach(([, , deg], k) => {
         if (t.has(k)) return;
-        const d = angDist(deg, pref) + k * 0.01;
+        // On a city hex, avoid the top 270° slot where the bronze banner stands; above a city, avoid bottom 90°.
+        // When a non-urban hex also holds a centre resource pin, avoid 270° so the plaque below doesn't hit the pin.
+        const avoidPenalty = (isCity && deg === 270) || (isBannerAbove && deg === 90) || (hasRes && !isUrban && deg === 270) ? 180 : 0;
+        const d = angDist(deg, pref) + avoidPenalty + k * 0.01;
         if (d < bestD) { bestD = d; best = k; }
       });
       slot = best >= 0 ? best : t.size % 6;
     }
     t.add(slot);
-    const [ox, oy] = slot < 0 ? [0, 0] : (isCity ? CITY_RING : RING)[slot];
+    const [ox, oy] = slot < 0 ? [0, 0] : (isUrban ? CITY_RING : RING)[slot];
     it.x = grid.cx(cell) + ox * R;
     it.y = grid.cy(cell) + oy * R;
     it.slot = slot;

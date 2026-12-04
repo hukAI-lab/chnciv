@@ -412,6 +412,46 @@ def build() -> None:
                 if i >= 0 and county[i] < 0 and owner[i] >= 0 and states[owner[i]]["fips"] == district["state_fips"]:
                     county[i] = k
 
+    # Record all counties whose centroid lands in (or snaps within 2 rings to) each domestic hex,
+    # so dense urban cores whose small districts get 0 primary hexes remain visible in hex tooltips.
+    cell_centers: dict[int, list[int]] = defaultdict(list)
+    fips_by_state = [s["fips"] for s in states]
+    for k, district in enumerate(counties):
+        pt = district.get("center") or (district["rings"][0][0] if district.get("rings") and district["rings"][0] else None)
+        if not pt:
+            continue
+        px, py = proj(*pt)
+        i = grid.cell_at(px, py)
+        sf = district["state_fips"]
+        if 0 <= i < grid.size and owner[i] >= 0 and fips_by_state[owner[i]] == sf:
+            cell_centers[i].append(k)
+        else:
+            reached, frontier = {i}, {i}
+            found = -1
+            for _ in range(2):
+                frontier = {n for x in frontier if 0 <= x < grid.size for n in grid.neighbours(x)} - reached
+                reached.update(frontier)
+                cands = [n for n in frontier if owner[n] >= 0 and fips_by_state[owner[n]] == sf]
+                if cands:
+                    found = min(cands, key=lambda n: (math.dist(grid.center(*grid.col_row(n)), (px, py)), n))
+                    break
+            if found >= 0:
+                cell_centers[found].append(k)
+    cell_counties: dict[str, list[int]] = {}
+    for i in range(grid.size):
+        if owner[i] < 0:
+            continue
+        lst: list[int] = []
+        seen: set[int] = set()
+        for k in sorted(cell_centers.get(i, ()), key=lambda k: counties[k]["geoid"]):
+            if k not in seen:
+                lst.append(k)
+                seen.add(k)
+        if county[i] >= 0 and county[i] not in seen:
+            lst.append(county[i])
+        if len(lst) > 1 or (len(lst) == 1 and lst[0] != county[i]):
+            cell_counties[str(i)] = lst
+
     # --- elevation, water depth classes and relief -------------------------------------------------
     elev = [None] * grid.size
     relief = [FLAT] * grid.size
@@ -516,6 +556,7 @@ def build() -> None:
             "margin": MARGIN_KM,
             "owner": owner,
             "county": county,
+            "cell_counties": cell_counties,
             "elev": elev,
             "elev_max": elev_max,
             "water": water,

@@ -33,8 +33,8 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   const moved = (it, html) => {
     if (!html || !it.nudged || typeof html !== "string") return html;
     const city = m.w.cityByCell.get(it.cell);
-    const where = city ? `${esc(city.name)}'s city hex` : "城市地格";
-    return `${html}<br><span class="muted">图标移至相邻格以便查看，实际位置位于 ${where}.</span>`;
+    const where = city ? `${esc(city.name)}主城格` : "城市地格";
+    return `${html}<br><span class="muted">图标移至相邻格以便查看，实际位置位于${where}。</span>`;
   };
   const ver = () => `v${m.version}`;
   const grid = () => m.w.grid;
@@ -152,7 +152,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     return `${city.id}:${(mm?.placed || []).length}:${(mm?.inCity || []).length}`;
   };
   const plates = {
-    id: "plates", z: 68, minRpx: 30,
+    id: "plates", z: 82, minRpx: 30,
     visible: () => (!!on.wonders && m.wonders.length > 0) || (!!on.military && m.installations.length > 0),
     sig: () => `v${m.version}|${on.wonders ? 1 : 0}${on.military ? 1 : 0}|${cvKey()}`,
     draw(ctx, vp, w, o) {
@@ -209,12 +209,18 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
       if (busy.size && (busy.has(it.drawCell) || busy.has(g.cellAt(it.x, it.y)))) continue;
       const [sx, sy] = o.toScreen(it.x, it.y);
       const size = siteSize(it, o.Rpx);
-      const text = it.data.short || it.data.name || "";
+      const rawText = it.data.short || it.data.name || "";
+      const text = rawText.length > 10 ? rawText.replace(/（[^）]*）$/, "") : rawText;
       if (!text) continue;
       const kind = it.kind === "fort" ? "fort" : it.wkind;
-      const y = sy + size * 0.42;
-      const box = drawPlaque(ctx, text, sx, y, { kind, scale, measureOnly: true });
-      if (placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3])) continue;
+      const hits = (b) => placed.some((p) => b[0] < p[2] && p[0] < b[2] && b[1] < p[3] && p[1] < b[3]);
+      let y = sy + size * 0.42;
+      let box = drawPlaque(ctx, text, sx, y, { kind, scale, measureOnly: true });
+      if (hits(box)) {
+        y = sy - size * 0.50;
+        box = drawPlaque(ctx, text, sx, y, { kind, scale, measureOnly: true });
+        if (hits(box)) continue;
+      }
       placed.push(box);
       drawPlaque(ctx, text, sx, y, { kind, scale });
     }

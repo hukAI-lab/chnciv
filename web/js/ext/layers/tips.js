@@ -38,6 +38,16 @@ export const tips = {
   },
   wonder(x, m) {
     const rule = m.data.wonders?.rules?.find((r) => r.id === x.rule);
+    if (Array.isArray(x.cluster) && x.cluster.length > 1) {
+      const lines = [`<b>${esc(x.short || "高校群")}（${x.cluster.length} 所）</b> ${muted(esc(x.state || ""))}`];
+      for (const u of x.cluster) {
+        const mt = u.metrics || {};
+        const val = mt.value != null && mt.unit === "CNY" ? ` · ${cny(mt.value)}` : "";
+        lines.push(`#${esc(u.rank)} <b>${esc(u.name)}</b>${muted(val)}`);
+      }
+      if (rule?.text) lines.push(muted(esc(rule.text)));
+      return lines.join("<br>");
+    }
     const mt = x.metrics || {};
     const lines = [`<b>${esc(x.name)}</b> ${muted(esc(x.state || ""))}`];
     if (mt.value != null) {

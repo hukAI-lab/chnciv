@@ -24,7 +24,7 @@ const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
 async function loadJSON(name, optional = false) {
   try {
-    const r = await fetch(`data/${name}.json`);
+    const r = await fetch(`data/${name}.json`, { cache: "no-cache" });
     if (!r.ok) throw new Error(`data/${name}.json: HTTP ${r.status}`);
     return await r.json();
   } catch (err) {

@@ -49,6 +49,43 @@ class ChinaReleaseTests(unittest.TestCase):
         self.assertEqual(self.data["disasters"]["fema"]["national"]["total"], 1149)
         self.assertTrue(self.data["world"]["inset_scs"]["labels"])
 
+    def test_cell_counties_urban_coverage(self):
+        world = self.data["world"]
+        cell_counties = world.get("cell_counties")
+        self.assertIsInstance(cell_counties, dict)
+        self.assertGreater(len(cell_counties), 500)
+        owner = world["owner"]
+        states = world["states"]
+        counties = world["counties"]
+        covered = {c for c in world["county"] if c >= 0}
+        for cell_key, idxs in cell_counties.items():
+            cell = int(cell_key)
+            self.assertGreaterEqual(owner[cell], 0)
+            st_fips = states[owner[cell]]["fips"]
+            self.assertTrue(idxs)
+            for k in idxs:
+                self.assertTrue(0 <= k < len(counties))
+                self.assertTrue(counties[k]["geoid"].startswith(st_fips))
+                covered.add(k)
+        self.assertGreaterEqual(len(covered), len(counties) - 5)
+        cities = {c["name"]: c for c in self.data["cities"]}
+        wuhan_main = {counties[k]["name"] for k in cell_counties[str(cities["武汉市"]["cell"])]}
+        self.assertTrue({"江岸区", "江汉区", "硚口区", "汉阳区", "武昌区"} <= wuhan_main)
+        wuhan_all = {
+            counties[k]["name"]
+            for cell in [cities["武汉市"]["cell"], *cities["武汉市"].get("footprint", [])]
+            for k in cell_counties.get(str(cell), [world["county"][cell]])
+            if k >= 0
+        }
+        self.assertTrue({"武昌区", "洪山区", "青山区", "江岸区", "蔡甸区", "江夏区"} <= wuhan_all)
+        beijing_all = {
+            counties[k]["name"]
+            for cell in [cities["北京市"]["cell"], *cities["北京市"].get("footprint", [])]
+            for k in cell_counties.get(str(cell), [world["county"][cell]])
+            if k >= 0
+        }
+        self.assertTrue({"东城区", "西城区", "朝阳区", "海淀区"} <= beijing_all)
+
     def test_catalog_cross_references_and_files(self):
         entries = self.data["sources"]
         catalog = {item["id"]: item for item in entries}
