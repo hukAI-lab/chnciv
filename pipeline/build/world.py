@@ -377,19 +377,40 @@ def build() -> None:
     # Keep sub-hex SARs and the Diaoyu island group represented at their actual locations.
     # A representative hex is a map symbol; retain the precise source rings alongside it.
     detail = []
+    forced_islets: set[int] = set()
     for state, province in enumerate(states):
         rings = province["rings"]
+        is_diaoyu = False
         if state not in owner:
             points = [province["center"]]
         elif province["fips"] == "71":
             rings = [r for r in rings if all(123 < x < 125 and 25 < y < 27 for x, y in r)]
             points = [r[0] for r in rings]
+            is_diaoyu = True
         else:
             continue
         for point in points:
             cell = grid.cell_at(*proj(*point))
             owner[cell], water[cell] = state, LAND
+            if is_diaoyu:
+                forced_islets.add(cell)
         detail.append({"state": state, "rings": [[[round(v, 2) for v in proj(*p)] for p in r] for r in rings]})
+
+    # Record Chinese names for inland lake hexes from Natural Earth 10m lakes.
+    lake_names: dict[str, str] = {}
+    for i in range(grid.size):
+        if water[i] != LAKE:
+            continue
+        cx, cy = grid.center(*grid.col_row(i))
+        hits = []
+        for dx, dy in offsets:
+            k = lake_idx.locate(*proj.inverse(cx + dx, cy + dy))
+            if k >= 0:
+                nm = ne["lakes"][k].get("name") or ""
+                if nm:
+                    hits.append(nm)
+        if hits:
+            lake_names[str(i)] = majority(hits, hits[0])
 
     county = [-1] * grid.size
     county_samples: list[list[int]] = [[] for _ in range(grid.size)]
@@ -459,6 +480,19 @@ def build() -> None:
     no_elev = 0
     for i in range(grid.size):
         if water[i] == LAND:
+            if i in forced_islets:
+                pos = [v for v in samples_land[i] if v >= 0]
+                if not pos:
+                    no_elev += 1
+                    relief[i] = None
+                    elev_max[i] = None
+                    continue  # sub-hex oceanic islet surrounded by deep trench; leave elevation honest null
+                m = sum(pos) / len(pos)
+                sd = math.sqrt(max(0.0, sum(v * v for v in pos) / len(pos) - m * m))
+                elev[i] = round(m)
+                relief[i] = classify_relief(m, sd, False)
+                elev_max[i] = round(max(pos))
+                continue
             inland = all(water[j] == LAND for j in grid.neighbours(i))
             m, sd = mean_std(stats_all[i] if inland else stats_land[i])
             if m is None:
@@ -557,6 +591,7 @@ def build() -> None:
             "owner": owner,
             "county": county,
             "cell_counties": cell_counties,
+            "lake_names": lake_names,
             "elev": elev,
             "elev_max": elev_max,
             "water": water,

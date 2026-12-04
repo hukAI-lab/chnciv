@@ -144,7 +144,7 @@ export async function mount(ctx) {
           { label: "货运量", value: `${count3(r.tonnes)} 吨`, sub: "" },
           { label: "里程", value: `${int(r.dist_km)} km`, sub: "" },
         ])}
-        <p class="adv-note"><b>运输方式：</b> ${parts.map(([m, s]) => `${esc(modeName.get(m) || m)} ${pct(s)}`).join(" · ")}. <b>主要货物：</b> ${esc(comm[r.top_commodity] || "–")}。</p>
+        <p class="adv-note"><b>运输方式：</b> ${parts.map(([m, s]) => `${esc(modeName.get(m) || m)} ${pct(s)}`).join(" · ")}。<b>主要货物：</b> ${esc(comm[r.top_commodity] || "–")}。</p>
         <button type="button" class="adv-mini" data-unpin>关闭</button></div>`;
       rDetail.querySelector("[data-unpin]").addEventListener("click", () => selectRoute(st.route));
     }
@@ -331,8 +331,8 @@ export async function mount(ctx) {
       const pMax = Math.max(1, ...ports.map((p) => p.cargo_tonnes || 0)), aMax = Math.max(1, ...airports.map((a) => a.passengers || 0));
       portBubbles.set(show === "both" || show === "ports" ? ports.filter((p) => fin(p.cargo_tonnes)).map((p) => ({ key: p.key, x: p.x, y: p.y, value: p.cargo_tonnes, color: PORT_COLOR, it: p })) : [], { vMax: pMax });
       airBubbles.set(show === "both" || show === "air" ? airports.filter((a) => fin(a.passengers) && a.hub && a.hub !== "N").map((a) => ({ key: a.key, x: a.x, y: a.y, value: a.passengers, color: AIR_COLOR, it: a })) : [], { vMax: aMax });
-      sizeBox.innerHTML = (show === "both" || show === "ports" ? sizeLegend([10e6, 100e6], (x) => 20 * Math.sqrt(x / pMax), (x) => `${count3(x)} 吨`, "蓝色圆圈：港口货运量") : "")
-        + (show === "both" || show === "air" ? sizeLegend([1e6, 20e6], (x) => 16 * Math.sqrt(x / aMax), (x) => count3(x), "金色圆圈：枢纽机场客运量") : "");
+      sizeBox.innerHTML = (show === "both" || show === "ports" ? sizeLegend([1e8, 1e9], (x) => 20 * Math.sqrt(x / pMax), (x) => `${count3(x)} 吨`, "蓝色圆圈：港口货运量") : "")
+        + (show === "both" || show === "air" ? sizeLegend([10e6, 60e6], (x) => 16 * Math.sqrt(x / aMax), (x) => count3(x), "金色圆圈：枢纽机场客运量") : "");
     }
     drawSites();
 

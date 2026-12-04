@@ -140,7 +140,8 @@ def summarize(items, types):
 
 
 def build():
-    loc = Locator(load_interim("_world"), load_interim("cn_boundaries")["states"], read_json(WEB_DATA, "cities.json"))
+    bounds = load_interim("cn_boundaries")
+    loc = Locator(load_interim("_world"), bounds["states"], read_json(WEB_DATA, "cities.json"), bounds["counties"])
     data = load_interim("cn_energy")
     types = resource_types(data["minerals"])
     rank = {t["id"]: i for i, t in enumerate(types)}

@@ -86,6 +86,37 @@ class ChinaReleaseTests(unittest.TestCase):
         }
         self.assertTrue({"东城区", "西城区", "朝阳区", "海淀区"} <= beijing_all)
 
+    def test_audit_batch_a_fixes(self):
+        world = self.data["world"]
+        # 1. All 58 inland lake hexes carry Simplified Chinese names (including Zhari Namco).
+        lake_cells = [i for i, wt in enumerate(world["water"]) if wt == 3]
+        lake_names = world.get("lake_names") or {}
+        self.assertEqual(len(lake_names), len(lake_cells))
+        self.assertTrue({"青海湖", "鄱阳湖", "太湖", "纳木错", "色林错", "洪泽湖", "呼伦湖", "扎日南木错"} <= set(lake_names.values()))
+        # 2. Forced Diaoyu Islands representative land hexes carry honest null (never deep-trench negative elev).
+        for i in range(len(world["owner"])):
+            if world["owner"][i] >= 0 and world["elev"][i] is not None:
+                self.assertGreaterEqual(world["elev"][i], -200)
+        # 3. Zero English airport names and exact province/city attribution for border hubs & historic sites.
+        infra = self.data["infrastructure"]
+        self.assertFalse([a["name"] for a in infra["airports"] if re.search(r"[A-Za-z]{3,}", a["name"])])
+        ap_by_id = {a["id"]: a for a in infra["airports"]}
+        self.assertEqual((ap_by_id["SZX"]["state"], ap_by_id["SZX"]["city"]), ("粤", "深圳市"))
+        self.assertEqual((ap_by_id["PKX"]["state"], ap_by_id["PKX"]["city"]), ("京", "北京市"))
+        self.assertEqual((ap_by_id["ZUH"]["state"], ap_by_id["ZUH"]["city"]), ("粤", "珠海市"))
+        self.assertEqual((ap_by_id["XUZ"]["state"], ap_by_id["XUZ"]["city"]), ("苏", "徐州市"))
+        self.assertEqual((ap_by_id["MIG"]["name"], ap_by_id["MIG"]["city"]), ("绵阳南郊机场", "绵阳市"))
+        port_by_id = {p["id"]: p for p in infra["ports"]}
+        self.assertEqual((port_by_id["CNSZX"]["state"], port_by_id["CNSZX"]["cbsa"]), ("粤", "440300"))
+        self.assertEqual((port_by_id["CNSZU"]["state"], port_by_id["CNSZU"]["cbsa"]), ("苏", "320500"))
+        self.assertEqual((port_by_id["CNJJG"]["state"], port_by_id["CNJJG"]["cbsa"]), ("赣", "360400"))
+        mil_by_name = {m["name"]: m for m in self.data["military"]["installations"]}
+        self.assertEqual(mil_by_name["安阳殷墟（商代晚期都城）"]["state"], "豫")
+        self.assertEqual(mil_by_name["深圳南头古城（岭南海防重镇）"]["state"], "粤")
+        self.assertEqual(mil_by_name["潼关故城（关中东门户）"]["state"], "陕")
+        # 4. Zero 2015-vintage city GDPs remain.
+        self.assertTrue(all((c.get("gdp_year") or 0) >= 2021 for c in self.data["cities"]))
+
     def test_catalog_cross_references_and_files(self):
         entries = self.data["sources"]
         catalog = {item["id"]: item for item in entries}

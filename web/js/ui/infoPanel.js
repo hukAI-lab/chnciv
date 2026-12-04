@@ -21,7 +21,7 @@ export function yieldGrid(nation, yields, ranks = null, rankOf = 0) {
       const label = y.key === "gold" ? "GDP" : y.label;
       return `<div class="yield-tile" title="${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}: ${esc(y.description || "")}">
         <div class="ico" style="color:${esc(y.color)}">${glyph(y, 20)}</div>
-        <div class="val" style="color:${esc(y.color)}">${yieldValue(y, v)}</div>
+        <div class="val" style="color:${esc(y.color)};white-space:nowrap">${yieldValue(y, v)}</div>
         <div class="lbl">${esc(label)}</div>
         ${r ? `<div class="rank" title="${rankOf} 个省级行政区中的排名（1 为最高）">#${r} / ${rankOf}</div>` : ""}</div>`;
     })

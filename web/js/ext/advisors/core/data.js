@@ -68,7 +68,7 @@ export function buildData(app) {
   const econFields = (src) => [
     F("population", "人口", "int", { unit: "人", source: src, group: "人口", description: `常住人口（${vintage}）。`, lens: "density" }),
     F("growth", "复合年均增长", "signed", { unit: "人口复合年均增长", higher_is: "neutral", source: "cn_economy", group: "人口", description: `根据各地区两期常住人口计算的复合年均增长率。` }),
-    F("gdp", "GDP", "money", { unit: "元/年", source: "cn_economy", description: `${nation.gdp_vintage || "公开统计"}，按人民币当年价计。` }),
+    F("gdp", "GDP", "money", { unit: "元/年", source: "cn_economy", description: `${nation.gdp_vintage || "公开统计，人民币当年价"}。` }),
     F("gdp_pc", "人均 GDP", "usd", { unit: "元/人", higher_is: "good", source: "cn_economy", description: "地区生产总值 ÷ 常住人口。两项统计年份可能不同。" }),
     F("median_income", "人均可支配收入", "usd", { unit: "人均可支配收入", higher_is: "good", source: src, group: "民生与住房", description: `全体居民人均可支配收入。`, lens: "income" }),
     F("median_rent", "月租金", "usd", { unit: "月租金中位数", source: src, group: "民生与住房", description: `每月租金中位数。` }),

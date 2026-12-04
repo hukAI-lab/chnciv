@@ -67,7 +67,7 @@ function header(m) {
   <header class="cv-head" style="--sc:${col}">
     <div class="cv-ribbon" aria-hidden="true"></div>
     <button class="icon-btn cv-close" data-close aria-label="关闭城市视图（Esc）" title="返回地图（Esc）">${icon("close", "✕", { size: 13 })}</button>
-    <div class="cv-kind">城市视图 · ${c.metro === false ? "城市" : "城市"}</div>
+    <div class="cv-kind">城市视图 · ${c.id === "710000" ? "省级全口径统计单元" : "城市"}</div>
     <div class="cv-title">
       <div class="cv-crest" aria-hidden="true"><span>${esc(popShort(c.population))}</span></div>
       <div class="cv-tt">
@@ -79,7 +79,7 @@ function header(m) {
     </div>
     <div class="cv-headline">
       <div class="cv-big"><span class="lbl">${icon("pop", "👥", { size: 13 })} 人口</span><b>${int(c.population)}</b>${growth}</div>
-      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${money(c.gdp)}</b>${
+      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${
         perCap != null ? `<span class="cv-sub">${money(perCap)} 人均</span>` : ""}</div>
     </div>
     <div class="cv-ranks" aria-label="${cities.length} 个城市的排名">
@@ -115,7 +115,7 @@ function citizens(m) {
   const tilesNote = multi
     ? `地图上的城市地格显示 <b>估算人口</b> （县级人口密度 × 格面积）和
        <b>主要地表覆盖</b> （占地格陆地的比例）${m.residentsSum > 0
-        ? `。共 ${m.tiles.length} 格，估算人口约 ${compact(m.residentsSum)} 人` : ""}.`
+        ? `。共 ${m.tiles.length} 格，估算人口约 ${compact(m.residentsSum)} 人` : ""}。`
     : `该城市以一个地格表示（约 ${compact(m.hexArea)} 平方公里）。`;
   return `
   <section class="cv-sec" id="cv-citizens" data-sec="citizens" aria-labelledby="cv-h-citizens">
@@ -224,7 +224,7 @@ function economy(m) {
     ${gi.length ? `<div class="cv-inds">${gi.slice(0, 8).map(gdpRow).join("")}</div>
       ${gi.length > 8 ? `<details class="cv-more"><summary>全部 ${gi.length} 个行业</summary><div class="cv-inds">${gi.slice(8).map(gdpRow).join("")}</div></details>` : ""}`
       : `<p class="muted cv-note">暂无该城市的分行业 GDP。</p>`}
-    <p class="cv-note">${esc(nat.gdp_vintage || "各地公开统计")}，人民币当年价。×N 表示该行业在本地 GDP 中的占比为全国的 N 倍。${
+    <p class="cv-note">${esc(nat.gdp_vintage || "各地公开统计")}${(nat.gdp_vintage || "").includes("人民币当年价") ? "" : "，人民币当年价"}。×N 表示该行业在本地 GDP 中的占比为全国的 N 倍。${
       gi.some((d) => d.estimated) ? " ≈ 表示含估算值。" : ""}${
       gi.some((d) => d.undisclosed) ? " 未披露部分按总量与分项之差列示。" : ""}</p>
   </section>`;
@@ -298,7 +298,7 @@ export function compareTable(m, set = "size") {
   const rows = [m.city, ...m.peers];
   const cols = COMPARE[set] || COMPARE.size;
   const max = cols.map(([, f]) => Math.max(...rows.map((c) => Math.abs(f(c) ?? 0))) || 1);
-  return `<div class="cv-cmp" role="table" aria-label="${esc(m.city.name)} and its peers">
+  return `<div class="cv-cmp" role="table" aria-label="${esc(m.city.name)}与同类城市对比">
     <div class="cv-cmp-r cv-cmp-h" role="row"><span role="columnheader">城市</span>${cols.map(([l]) => `<span role="columnheader">${esc(l)}</span>`).join("")}</div>
     ${rows.map((c, k) => `<div class="cv-cmp-r${k === 0 ? " me" : ""}" role="row">
       <span role="cell">${k === 0 ? `<b class="cv-cmp-n">${esc(c.name)}</b>` : `<button type="button" class="cv-cmp-n" data-peer="${esc(c.id)}" title="查看 ${esc(c.full || c.name)} 的城市视图">${esc(c.name)}</button>`}<small>${esc((c.states || []).join("–"))}</small></span>

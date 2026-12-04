@@ -158,8 +158,9 @@ def build_airports(loc, airports, cities):
 def build():
     w = load_interim("_world")
     cn = load_interim("cn_transport")
+    bounds = load_interim("cn_boundaries")
     cities = read_json(WEB_DATA, "cities.json")
-    loc = Locator(w, load_interim("cn_boundaries")["states"], cities)
+    loc = Locator(w, bounds["states"], cities, bounds["counties"])
     roads = network_links(loc.grid, loc.proj, loc.owner, cn["roads"], names=True)
     rail = network_links(loc.grid, loc.proj, loc.owner, cn["rail"])
     write_web("infrastructure.json", {
@@ -168,7 +169,7 @@ def build():
                     "ports": "2024 港口货物吞吐量", "airports": "2024 民航机场生产统计"},
         "rules": {"roads": "国家高速公路和重要国道；同格对保留最高等级。",
                   "rail": "八纵八横高铁和普速主干线；同格对保留最高等级。",
-                  "ports": "按年货物吞吐量排序；cargo_tonnes 为公吨，tons 换算为短吨。",
+                  "ports": "按年货物吞吐量（公吨）排序。",
                   "airports": "按客运、货邮吞吐量排序；旅客为进出港合计，货邮单位为公吨。"},
         "road_classes": ROAD_CLASSES, "rail_tiers": RAIL_TIERS, "hubs": HUBS,
         "roads": roads, "rail": rail, "ports": build_ports(loc, cn["ports"]),

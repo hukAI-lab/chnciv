@@ -25,7 +25,7 @@ CAVEATS = "仅收录公开文遗与历史记录。防线走廊按本地历史地
 def historic_sites(loc, rows, city_ids):
     installations = []
     for row in rows:
-        at = loc.required_site(row)
+        at = loc.required_site(row, city_id=row["city_id"])
         if row["source"] not in PUBLIC_SOURCES or not row["period"]:
             raise ValueError(f"Missing public historical provenance for {row['id']}")
         if row["city_id"] is not None and row["city_id"] not in city_ids:
@@ -91,9 +91,10 @@ def historic_totals(states, rows, installations):
 
 
 def build():
-    states = load_interim("cn_boundaries")["states"]
+    bounds = load_interim("cn_boundaries")
+    states = bounds["states"]
     cities = read_json(WEB_DATA, "cities.json")
-    loc = Locator(load_interim("_world"), states, cities)
+    loc = Locator(load_interim("_world"), states, cities, bounds["counties"])
     data = load_interim("cn_history")
     installations = historic_sites(loc, data["sites"], {c["id"] for c in cities})
     per_state, national = historic_totals(states, data["province_totals"], installations)

@@ -28,6 +28,8 @@ export function initPedia(data) {
       <h4>底图</h4>
       <p>地图采用中国 Albers 等积投影，主图由 ${data.world.grid.cols} × ${data.world.grid.rows} 个六边形格组成。每格对角约 ${data.world.grid.radius * 2} 公里。行政归属以格网采样为依据，地势取自格内高程样本。</p>
       <p>城市以主城区的代表格标注，城市统计覆盖各市统计口径所辖区域。右下角为南海诸岛附图。</p>
+      <h4>统计口径说明</h4>
+      <p>顶部全国总计（常住人口与地区生产总值）采国家统计局大陆 2024 年口径；34 个省级行政区与 339 座城市列表完整涵盖港澳台地区。其中台湾省在城市视图与城市排行中按省级全口径作为一个整体单元列示。</p>
       <h4>地图操作</h4>
       <p>拖动、方向键或 WASD 平移。滚轮、加减键或双击缩放。点击城市或地格查看详情。按 / 或 Ctrl K 搜索，L 切换滤镜，R 显隐资源，? 查看帮助，Esc 关闭面板。</p>
       <p>地址保留当前地图视图。点击「分享」可复制链接或下载地图图片。</p>`,
@@ -85,7 +87,7 @@ export function initPedia(data) {
       const cats = [...new Set(r.types.map((t) => t.category || "other"))];
       return `
       ${h2("resources", "⛏️", "资源")}
-      <p>资源图标标示达到收录门槛的电厂、矿区与油气田。缩小时每格优先显示主要资源，放大后可查看更多。按 <b>R</b> 显示或隐藏资源。</p>
+      <p>资源图标标示达到收录门槛的电厂、矿区与油气田。部分燃煤、水电、燃气与新能源电站沿用 WRI GPPD 国际开源数据库原名。缩小时每格优先显示主要资源，放大后可查看更多。按 <b>R</b> 显示或隐藏资源。</p>
       ${cats.map((c) => `<h4>${esc(CATEGORY[c] || c)}</h4><table class="res-table">
         <tr><th></th><th>类型</th><th>收录口径</th><th>入图地点</th></tr>
         ${r.types.filter((t) => (t.category || "other") === c).map((t) => `<tr>

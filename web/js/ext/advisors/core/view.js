@@ -153,7 +153,7 @@ export function sourcesHtml(data, ids, caveats = []) {
   return `<footer class="adv-sources">
     ${caveats.length ? `<h4>口径说明</h4><ul class="adv-caveats">${caveats.map((c) => `<li>${c}</li>`).join("")}</ul>` : ""}
     <h4>数据来源</h4>
-    <ul>${list.map((s) => `<li><b>${esc(s.title)}</b>, ${esc(s.publisher || "")}${s.vintage ? ` <span class="v">${esc(s.vintage)}</span>` : ""}</li>`).join("")}</ul>
+    <ul>${list.map((s) => `<li><b>${esc(s.title)}</b>${s.publisher ? ` · ${esc(s.publisher)}` : ""}${s.vintage ? ` <span class="v">${esc(s.vintage)}</span>` : ""}</li>`).join("")}</ul>
     <button type="button" class="adv-link" data-pedia="Sources">在年鉴查阅数据来源、文件与校验值</button>
   </footer>`;
 }

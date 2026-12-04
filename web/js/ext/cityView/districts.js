@@ -178,8 +178,9 @@ export function districtsHtml(m, ddata, mil) {
   const row = ddata.cities?.[id] || null;
   const list = cityDistricts(ddata, mil, id);
   const b = badgeOf(ddata, id);
+  const badgeText = (b?.text || "").replace(/[。.]+$/, "");
   const lead = row
-    ? `<p class="cv-lead">${b?.district ? `<b class="cv-type-l" style="--tc:${esc(b.color)}">${esc(b.label)}</b> · ${esc(b.text || "")}。` : ""}${row.emp == null ? "" : `统计就业 ${int(row.emp)} 人。`}</p>`
+    ? `<p class="cv-lead">${b?.district ? `<b class="cv-type-l" style="--tc:${esc(b.color)}">${esc(b.label)}</b> · ${esc(badgeText)}。` : ""}${row.emp == null ? "" : `统计就业 ${int(row.emp)} 人。`}</p>`
     : `<p class="cv-lead">${esc(m.city.name)}暂无区块统计。</p>`;
   const cards = list.length
     ? `<div class="cv-dcs">${list.map((d) => districtCard(d, row, ddata, mil)).join("")}</div>`

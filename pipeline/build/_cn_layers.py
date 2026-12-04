@@ -3,7 +3,7 @@
 import json
 import math
 
-from ..core.geo import MapProjection, Shape
+from ..core.geo import MapProjection, Shape, ShapeIndex
 from ..core.hexgrid import HexGrid
 
 BYTE_LIMIT = 300_000
@@ -14,16 +14,62 @@ def read_json(directory, name):
 
 
 class Locator:
-    def __init__(self, world, states, cities):
+    def __init__(self, world, states, cities, counties=None):
         self.grid = HexGrid(**world["grid"])
         self.proj = MapProjection(**world["projection"])
         self.owner, self.county, self.geoids = world["owner"], world["county"], world["counties"]
-        abbr_of = {s["fips"]: s["abbr"] for s in states}
-        self.abbrs = [abbr_of[fips] for fips in world["states"]]
+        self.states = states
+        self.abbr_of = {s["fips"]: s["abbr"] for s in states}
+        self.abbrs = [self.abbr_of[fips] for fips in world["states"]]
         self.cbsa_of = {g: c["id"] for c in cities for g in c["counties"]}
+        self.state_of_cbsa = {c["id"]: c["states"][0] for c in cities if c.get("states")}
         self.land = {i: self.grid.center(*self.grid.col_row(i)) for i, o in enumerate(self.owner) if o >= 0}
+        self.state_idx = ShapeIndex([Shape(s["rings"]) for s in states]) if states and states[0].get("rings") else None
+        self.counties = counties or []
+        self.county_idx = (
+            ShapeIndex([Shape(c["rings"]) for c in self.counties])
+            if self.counties and self.counties[0].get("rings")
+            else None
+        )
+        self._county_centers_by_state: dict[str, list[tuple[float, float, dict]]] = {}
+        for c in self.counties:
+            pt = c.get("center")
+            if pt:
+                abbr = self.abbr_of.get(c["state_fips"])
+                if abbr:
+                    self._county_centers_by_state.setdefault(abbr, []).append((pt[0], pt[1], c))
 
-    def place(self, lon, lat, rings=2):
+    def _resolve_admin(self, lon, lat, cell, city_id=None):
+        geoid = self.geoids[self.county[cell]]
+        cbsa = self.cbsa_of.get(geoid)
+        state = self.abbrs[self.owner[cell]]
+        if self.county_idx is not None:
+            ci = self.county_idx.locate(lon, lat)
+            if ci >= 0:
+                c = self.counties[ci]
+                geoid = c["geoid"]
+                cbsa = self.cbsa_of.get(geoid)
+                state = self.abbr_of[c["state_fips"]]
+            elif self.state_idx is not None:
+                si = self.state_idx.locate(lon, lat)
+                if si >= 0:
+                    state = self.abbr_of[self.states[si]["fips"]]
+                    if cbsa is None or self.state_of_cbsa.get(cbsa) != state:
+                        cands = self._county_centers_by_state.get(state, ())
+                        if cands:
+                            _, _, nearest = min(cands, key=lambda item: (math.hypot(item[0] - lon, item[1] - lat), item[2]["geoid"]))
+                            geoid = nearest["geoid"]
+                            cbsa = self.cbsa_of.get(geoid)
+        elif self.state_idx is not None:
+            si = self.state_idx.locate(lon, lat)
+            if si >= 0:
+                state = self.abbr_of[self.states[si]["fips"]]
+        if city_id is not None:
+            cbsa = city_id
+            state = self.abbr_of.get(city_id[:2], state)
+        return geoid, cbsa, state
+
+    def place(self, lon, lat, rings=2, *, city_id=None):
         if lon is None or lat is None:
             return None
         x, y = self.proj(lon, lat)
@@ -42,12 +88,12 @@ class Locator:
             cell = min(candidates, key=lambda i: (math.dist(self.land[i], (x, y)), i), default=-1)
             if cell < 0:
                 return None
-        geoid = self.geoids[self.county[cell]]
+        geoid, cbsa, state = self._resolve_admin(lon, lat, cell, city_id=city_id)
         return {"x": round(x, 1), "y": round(y, 1), "cell": cell, "county": geoid,
-                "cbsa": self.cbsa_of.get(geoid), "state": self.abbrs[self.owner[cell]]}
+                "cbsa": cbsa, "state": state}
 
-    def required_site(self, row, rings=2):
-        at = self.place(row["lon"], row["lat"], rings)
+    def required_site(self, row, rings=2, *, city_id=None):
+        at = self.place(row["lon"], row["lat"], rings, city_id=city_id)
         if at is None:
             raise ValueError(f"No eligible domestic land cell for {row['id']}")
         return at

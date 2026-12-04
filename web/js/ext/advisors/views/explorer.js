@@ -272,7 +272,7 @@ export async function mount(ctx) {
     });
     mk("x", "X", false);
     mk("y", "Y", false);
-    mk("s", "Size", true);
+    mk("s", "气泡大小", true);
     mk("c", "设色", true);
     const logs = document.createElement("span");
     logs.className = "adv-logs";

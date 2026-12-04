@@ -21,6 +21,23 @@ NAMES = {"Yangtze": "长江", "Chang Jiang": "长江", "Huang": "黄河", "Xi": 
          "Yalong": "雅砻江", "Dadu": "大渡河", "Hai": "海河"}
 
 
+LAKE_SIMPLIFY = {"呼倫湖": "呼伦湖", "烏布蘇湖": "乌布苏湖", "布拉茨克水庫": "布拉茨克水库"}
+
+
+def lake_name(props, rings):
+    raw = (props.get("name_zh") or props.get("name") or "").strip()
+    if raw:
+        return LAKE_SIMPLIFY.get(raw, raw)
+    # Natural Earth 10m omits the name for Tibet's Zhari Namco (扎日南木错, ~85.6°E, 30.9°N).
+    pts = [pt for ring in rings for pt in ring]
+    if pts:
+        lon = sum(p[0] for p in pts) / len(pts)
+        lat = sum(p[1] for p in pts) / len(pts)
+        if 85.0 <= lon <= 86.2 and 30.5 <= lat <= 31.3:
+            return "扎日南木错"
+    return ""
+
+
 class NaturalEarth(LocalSource):
     files = tuple("natural_earth/ne_" + name + ".geojson" for name in
                   ("50m_admin_0_countries", "10m_lakes", "10m_rivers_lake_centerlines"))
@@ -36,7 +53,10 @@ class NaturalEarth(LocalSource):
                     continue
                 rings = [r for r in geojson_rings(f["geometry"]) if in_window(r)]
                 if rings:
-                    dest.append({"rings": rings})
+                    entry = {"rings": rings}
+                    if index == 1:
+                        entry["name"] = lake_name(f["properties"], rings)
+                    dest.append(entry)
         for f in load_geojson(RAW_CN / self.files[2]):
             p = f["properties"]
             if not p["name"] or p["featurecla"].startswith("Lake Centerline"):
