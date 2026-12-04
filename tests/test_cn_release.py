@@ -114,11 +114,16 @@ class ChinaReleaseTests(unittest.TestCase):
         self.assertEqual(mil_by_name["安阳殷墟（商代晚期都城）"]["state"], "豫")
         self.assertEqual(mil_by_name["深圳南头古城（岭南海防重镇）"]["state"], "粤")
         self.assertEqual(mil_by_name["潼关故城（关中东门户）"]["state"], "陕")
-        # 4. Zero 2015-vintage city GDPs remain and Danzhou uses official 2024 communique GDP.
-        self.assertTrue(all((c.get("gdp_year") or 0) >= 2021 for c in self.data["cities"]))
+        # 4. All 339 cities, 34 provinces, and national GDP are unified to official 2025 figures.
+        self.assertTrue(all(c.get("gdp_year") == 2025 for c in self.data["cities"]))
+        self.assertTrue(all(s.get("gdp_year") == 2025 for s in self.data["states"]))
         cities_by_id = {c["id"]: c for c in self.data["cities"]}
-        self.assertEqual(cities_by_id["460400"]["gdp"], 101_272_000_000)
-        self.assertEqual(set(self.data["nation"]["gdp_by_year"]), {"2021", "2024"})
+        self.assertEqual(cities_by_id["310000"]["gdp"], 5_670_871_000_000)
+        self.assertEqual(cities_by_id["460400"]["gdp"], 103_034_000_000)
+        self.assertEqual(cities_by_id["654000"]["gdp"], 193_627_000_000)  # Yili direct (no Tacheng/Altay double count)
+        self.assertEqual(self.data["nation"]["gdp_by_year"], {"2025": 140_187_900_000_000})
+        self.assertEqual(self.data["nation"]["nation"]["gdp"], 140_187_900_000_000)
+        self.assertEqual(self.data["nation"]["nation"]["gdp_year"], 2025)
         # 5. Second-auditor fixes: Jinshanling in Hebei/Chengde, no Qiongzhou road bridge, no air freight overcount,
         #    offshore oil/gas cbsa=None with Chinese unit, and restored Home key / Chinese cityView labels.
         self.assertEqual((mil_by_name["金山岭长城"]["state"], mil_by_name["金山岭长城"]["cbsa"], mil_by_name["金山岭长城"]["county"]), ("冀", "130800", "130824"))

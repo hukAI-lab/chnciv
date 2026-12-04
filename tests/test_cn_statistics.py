@@ -99,7 +99,7 @@ class ChineseStatisticsTest(unittest.TestCase):
 
     def test_city_years_and_national_jobs(self):
         years = Counter(c["gdp_year"] for c in self.cities.values())
-        self.assertEqual(years, {2021: 217, 2024: 122})
+        self.assertEqual(years, {2025: 339})
         self.assertEqual(Counter(tuple(c["growth_years"]) for c in self.cities.values()),
                          {(2010, 2020): 249, (2020, 2024): 90})
         self.assertTrue(all(c["gdp"] == c["yields"]["gold"] > 0 for c in self.cities.values()))
