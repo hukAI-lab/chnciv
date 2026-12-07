@@ -148,6 +148,8 @@ def add_ranks(cities: list[dict]) -> None:
     so ties keep population order). peers: the PEERS cities closest in population (by ratio)."""
     def value(c, key):
         if key == "gdp_per_capita":
+            if c.get("gdp_per_capita_official") is not None:
+                return c["gdp_per_capita_official"]
             return c["gdp"] / c["population"] if c.get("gdp") is not None and c.get("population") else None
         if key in ("population", "gdp", "growth"):
             return c.get(key)
@@ -199,10 +201,15 @@ def build() -> None:
         taken.add(cell)
     add_ranks(cities)
     write_web("cities.json", cities)
+    nat_pop_series = {str(y): v for y, v in sorted(econ["series"].get("000000", {}).items()) if v is not None}
     write_web("nation.json", {"vintage": "七普就业（港澳台 2024）与 2010–2025 常住人口",
                               "year": 2025, "gdp_vintage": "2025 年各地统计公报与统一核算，人民币当年价",
                               "gdp_by_year": {"2025": 140187900000000},
-                              "growth_note": "人口取地区最新观测，增长为 2020 至末年（全国、34 省及 325 城为 2020–2025）或 2010–2020 的复合年均率。",
-                              "income_note": "median_income 为全体居民人均可支配收入，home_value 为住宅均价（元/平方米）。",
+                              "pop_by_year": nat_pop_series,
+                              "census_pop_2020": 1411778724,
+                              "census_pop_2020_note": "2020-11-01 第七次全国人口普查大陆 31 省区市常住人口（区别于 2020 年末 1,412,120,000）",
+                              "fx_conversions": list(econ.get("fx", {}).values()),
+                              "growth_note": "人口取地区最新观测，增长为 2020 至末年（全国、34 省及 325 城为 2020–2025；6 城为 2020–2024）或 2010–2020（8 城）的复合年均率；跨口径断点不连线。",
+                              "income_note": "median_income 为 2024 年全体居民人均可支配收入，home_value 为 2024 年住宅均价（元/平方米）。",
                               "nation": area_profile(econ, living, "national", "000000"),
                               "yields": CN_YIELDS, "industries": CN_INDUSTRIES})

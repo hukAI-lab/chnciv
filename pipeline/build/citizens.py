@@ -8,7 +8,7 @@ from pathlib import Path
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 
-REQUIRES = ["cn_census", "cities.json"]
+REQUIRES = ["cn_census", "cn_economy", "cities.json"]
 PRODUCES = ["citizens.json"]
 
 FIGURES = {"workforce": 20, "age": 10, "commute": 10}
@@ -139,19 +139,53 @@ def full_row(rec: dict | None, nat: dict | None, reliable: bool) -> dict | None:
     return parts
 
 
+# Only cite causes directly verifiable from local raw tables (counties.csv / city_members.csv).
+COVERAGE_REASONS = {
+    "220500": "县级七普汇总包含行政代管的省直管梅河口市（220581，509,336 人），与市级 2020 公报差额完全一致",
+    "330100": "市县成员表中的 2021 年新设临平区（330113）、钱塘区（330114）在七普分县原表中缺测，县级汇总未包含两区人口",
+}
+
+
+def _coverage(cid: str, row: dict | None, series: dict) -> dict | None:
+    if not row or not row.get("age"):
+        return None
+    p20 = series.get(cid, {}).get("2020") or series.get(cid, {}).get(2020)
+    age_total = row["age"]["total"]
+    if not p20 or not age_total:
+        return None
+    diff = age_total - p20
+    ratio = round(age_total / p20, 4)
+    partial = abs(diff) / p20 > 0.05
+    if not partial:
+        return {"age_total": age_total, "city_pop_2020": p20, "ratio": ratio, "diff": diff, "partial": False, "reason": None}
+    reason = COVERAGE_REASONS.get(
+        cid,
+        "按七普县级成员表汇总，与 2020 年全市统计口径存在差额（可能涉及单列开发区、托管或代管区划边界等，具体分项未逐城核实）",
+    )
+    return {"age_total": age_total, "city_pop_2020": p20, "ratio": ratio, "diff": diff, "partial": True, "reason": reason}
+
+
 def build() -> None:
     groups = load_interim("cn_census")["groups"]
+    series = load_interim("cn_economy")["series"]
     cities = json.loads((WEB_DATA / "cities.json").read_text(encoding="utf8"))
     national = full_row(groups["000000"], None, True)
     national.pop("reliable")
     national["specialists"] = []
-    out = {c["id"]: full_row(groups.get(c["id"]), national, True) for c in cities}
+    out = {}
+    for c in cities:
+        r = full_row(groups.get(c["id"]), national, True)
+        if r is not None:
+            cov = _coverage(c["id"], r, series)
+            if cov is not None:
+                r["coverage"] = cov
+        out[c["id"]] = r
     doc = {
         "version": 1, "vintage": "第七次全国人口普查（2020）", "year": 2020,
         "sources": ["cn_census"], "figures": FIGURES, "rows": ROW_LABELS, "groups": GROUPS,
         "rule": {"specialist_high": SPECIALIST_HIGH, "specialist_low": SPECIALIST_LOW,
                  "min_share": MIN_SHARE, "max_high": MAX_HIGH, "max_low": MAX_LOW,
-                 "text": "按最大余数法分配小人。各组与全国同口径占比比较。通勤方式无分市统计；来源地以已列人数为分母，港澳台及外籍未单列。"},
+                 "text": "按最大余数法分配小人。各组与全国同口径占比比较。通勤方式无分市统计；来源地以已列人数为分母，港澳台及外籍未单列。43 座县级汇总与 2020 全市人口相差超 5% 的城市均标明实际覆盖人数与口径差异。"},
         "national": national,
         "cities": out,
     }

@@ -33,11 +33,11 @@ COLUMNS = (
 # Descriptions are also used by the corresponding map lenses.
 DETAILS = {
     "population": ("cn_census", "人", "分县常住人口，内地七普，港澳 2021 年。"),
-    "land_km2": ("cn_census", "km²", "分县陆地面积。"),
-    "density": ("cn_census", "人/km²", "分县常住人口除以陆地面积。"),
-    "income": ("cn_economy", "元/年", "36 城采用市级收入，其余采用所属省份 2024 年口径。市级按原表年份，34 城为 2024 年，2 城记录为 2021 年。"),
-    "home_value": ("cn_culture", "元/m²", "2024 年住宅均价，35 个重点城市采用地市值，其余采用所属省份均值。"),
-    "poverty": ("cn_economy", "倍", "城镇居民人均可支配收入 ÷ 农村居民人均可支配收入。同一行两项齐备时优先采用市级（2021 或 2024），其余采用 2024 年省级。"),
+    "land_km2": ("cn_census", "平方公里", "分县陆地面积。"),
+    "density": ("cn_census", "人/平方公里", "分县常住人口除以陆地面积。"),
+    "income": ("cn_economy", "元/年", "36 城采用 2024 年市级人均可支配收入，其余采用所属省份 2024 年口径。"),
+    "home_value": ("cn_culture", "元/平方米", "2024 年住宅均价，35 个重点城市采用地市值，其余采用所属省份均值。"),
+    "poverty": ("cn_economy", "倍", "城镇居民人均可支配收入 ÷ 农村居民人均可支配收入。同一行两项齐备时优先采用 2024 年市级，其余采用 2024 年省级。"),
     "median_age": ("cn_census", "岁", "七普分县人口年龄中位数，含台湾统计。"),
     "foreign_born": ("cn_census", "占比", "七普分县外来流动人口占比。"),
     "bachelors": ("cn_census", "占比", "七普分县大专及以上受教育人口占比。"),

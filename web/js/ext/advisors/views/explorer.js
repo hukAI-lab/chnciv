@@ -20,7 +20,7 @@ const DEFAULT_XY = {
 };
 // Table headers: short enough for a ~60 px column (they wrap to two lines; &shy; marks where a long word may break).
 const SHORT = {
-  population: "人口", gdp_pc: "人均 GDP", median_income: "可支配收入", median_rent: "月租金", unemployment: "失业率",
+  population: "人口", population_year: "人口年", gdp_pc: "人均 GDP", gdp_pc_basis: "人均口径", median_income: "可支配收入", median_rent: "月租金", unemployment: "失业率",
   affordability: "房价收入比", rent_burden: "租金收入比", homeownership: "住房自有率", land_km2: "陆地面积",
   energy_mw: "入图装机", foreign_born: "外来人口", median_age: "中位年龄", uninsured: "每千人床位", broadband: "固定宽带",
   faith_tradition: "文化圈", amenities: "宜居", disasters: "灾害频次", veterans_pct: "少数民族占比",
@@ -154,27 +154,71 @@ export async function mount(ctx) {
     }
     colsBox.innerHTML = `<summary class="adv-mini">指标（${on.size}）</summary><div class="adv-cols-pop">${[...groups].map(([g, list]) => `<fieldset><legend>${esc(g)}</legend>${list.map((f) => `<label title="${esc(f.description)}"><input type="checkbox" value="${esc(f.key)}"${on.has(f.key) ? " checked" : ""}> ${esc(f.label)}</label>`).join("")}</fieldset>`).join("")}</div>`;
   }
-  colsBox.addEventListener("toggle", () => {
+  function findScrollParent(node) {
+    let p = node?.parentElement;
+    while (p && p !== document.body) {
+      const ov = getComputedStyle(p).overflowY;
+      if (ov === "auto" || ov === "scroll") return p;
+      p = p.parentElement;
+    }
+    return null;
+  }
+  function placeColsPop() {
     if (!colsBox.open) return;
     const pop = colsBox.querySelector(".adv-cols-pop");
-    if (!pop) return;
+    const sum = colsBox.querySelector("summary");
+    if (!pop || !sum) return;
+    const pad = 12;
+    const vw = window.innerWidth, vh = window.innerHeight;
     pop.style.left = "";
     pop.style.right = "";
-    pop.style.maxWidth = "calc(100vw - 24px)";
+    pop.style.top = "";
+    pop.style.bottom = "";
+    pop.style.maxWidth = `${vw - pad * 2}px`;
+    pop.style.maxHeight = "";
+    pop.style.overflowY = "auto";
+    const sr = sum.getBoundingClientRect();
+    const sc = findScrollParent(colsBox);
+    const scRect = sc ? sc.getBoundingClientRect() : null;
+    const clipTop = scRect ? Math.max(pad, scRect.top + 4) : pad;
+    const clipBottom = scRect ? Math.min(vh - pad, scRect.bottom - 4) : vh - pad;
+    const spaceBelow = Math.floor(clipBottom - sr.bottom - 4);
+    const spaceAbove = Math.floor(sr.top - clipTop - 4);
+    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const availH = Math.max(96, Math.min(320, openUp ? spaceAbove : spaceBelow, vh - pad * 2));
+    if (openUp) {
+      pop.style.top = "auto";
+      pop.style.bottom = "calc(100% + 4px)";
+    } else {
+      pop.style.top = "calc(100% + 4px)";
+      pop.style.bottom = "auto";
+    }
+    pop.style.maxHeight = `${availH}px`;
     const r = pop.getBoundingClientRect();
-    if (r.right > window.innerWidth - 12) {
+    if (r.right > vw - pad) {
       pop.style.left = "auto";
       pop.style.right = "0";
       const r2 = pop.getBoundingClientRect();
-      if (r2.left < 12) pop.style.right = `${Math.round(r2.left - 12)}px`;
+      if (r2.left < pad) pop.style.right = `${Math.round(r2.left - pad)}px`;
+    } else if (r.left < pad) {
+      pop.style.left = `${Math.round(pad - r.left)}px`;
     }
-  });
+    const rv = pop.getBoundingClientRect();
+    if (rv.bottom > vh - pad) {
+      pop.style.maxHeight = `${Math.max(88, Math.floor(vh - pad - rv.top))}px`;
+    } else if (rv.top < pad) {
+      pop.style.maxHeight = `${Math.max(88, Math.floor(rv.bottom - pad))}px`;
+    }
+  }
+  colsBox.addEventListener("toggle", placeColsPop);
+  window.addEventListener("resize", placeColsPop);
+  ctx.cleanup?.(() => window.removeEventListener("resize", placeColsPop));
   colsBox.addEventListener("change", (e) => {
     const k = e.target.value;
     const list = st.cols[st.level].filter((x) => x !== k);
     if (e.target.checked) list.push(k);
     st.cols = { ...st.cols, [st.level]: list };
-    colsBox.querySelector("summary").textContent = `指标（${list.length})`;
+    colsBox.querySelector("summary").textContent = `指标（${list.length}）`;
     persist();
     buildTable();
   });
@@ -258,7 +302,21 @@ export async function mount(ctx) {
         // The name column already carries the state as a suffix, so a state column goes first when space is short.
         const isState = k === "state" || k === "states";
         return numeric(f)
-          ? { key: k, label: f.label, short, title, value: (r) => val(r, k), text: (r) => fmtCell(f.format, val(r, k), f.unit), tip: (r) => fmtF(f, val(r, k)), bar: k === sortKey ? { max: maxOf(k), color: "rgba(154,123,201,.32)" } : null }
+          ? {
+            key: k, label: f.label, short, title, value: (r) => val(r, k),
+            text: (r) => fmtCell(f.format, val(r, k), f.unit),
+            tip: (r) => {
+              const base = fmtF(f, val(r, k));
+              if (k === "gdp_pc" && r.v.gdp_pc_basis) return `${base}（${r.v.gdp_pc_basis}）`;
+              if (k === "population" && r.v.population_year) return `${base}（${r.v.population_year}年）`;
+              if (k === "growth") {
+                const src = st.level === "metros" ? r.ref : st.level === "states" ? app.data.states?.[r.ref] : null;
+                if (Array.isArray(src?.growth_years) && src.growth_years.length === 2) return `${base}（${src.growth_years.join("–")}）`;
+              }
+              return base;
+            },
+            bar: k === sortKey ? { max: maxOf(k), color: "rgba(154,123,201,.32)" } : null,
+          }
           : { key: k, label: f.label, short, title, align: "l", width: isState ? "minmax(0,.55fr)" : "minmax(0,.8fr)", hideBelow: isState ? 480 : 0, value: (r) => val(r, k), text: (r) => val(r, k) ?? "–" };
       }),
     ];

@@ -24,9 +24,15 @@ export function mount(ctx) {
 
   // --- headline -------------------------------------------------------------------------------------------------
   const topInd = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1])[0];
+  const natPcOff = fin(n.gdp_per_capita_official) ? n.gdp_per_capita_official : null;
+  const natPcEst = ratio(n.gdp, n.population);
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: "人民币当年价" },
-    { label: "人均 GDP", value: money(ratio(n.gdp, n.population)), sub: "GDP ÷ 常住人口" },
+    { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: "人民币当年价（大陆）" },
+    {
+      label: "人均 GDP",
+      value: money(natPcOff ?? natPcEst),
+      sub: natPcOff != null ? `${n.gdp_year || ""} 公报值（年末估算 ${money(natPcEst)}）` : "GDP ÷ 常住人口",
+    },
     { label: "首位行业", value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? `${pct(topInd[1] / n.gdp)} 占 GDP` : "" },
   ]));
 
@@ -52,9 +58,15 @@ export function mount(ctx) {
   const ppDomain = robustDomain(rows.filter((r) => r.v.population >= 100000).map((r) => r.v.gdp_pc), 0.03, true) || [30000, 120000];
   const ppColor = colorScale({ type: "seq", domain: ppDomain, ramp: RAMPS.gold });
   const gMax = Math.max(...rows.map((r) => r.v.gdp || 0));
+  const spanOf = (r) => (Array.isArray(r.ref.growth_years) && r.ref.growth_years.length === 2 ? `${r.ref.growth_years[0]}–${r.ref.growth_years[1]}` : "");
   const bubbles = ctx.bubbles("gdp", {
     rMax: 30, minR: 1.5, alpha: 0.6,
-    tip: (b) => `<b>${esc(b.row.name)}</b> <span class="sub">${esc(b.row.sub)}</span><br>GDP <b>${money(b.row.v.gdp)}</b> · 人均 <b>${money(b.row.v.gdp_pc)}</b><br>${count3(b.row.v.population)} 人`,
+    tip: (b) => {
+      const r = b.row;
+      const py = r.ref.population_year ? `（${r.ref.population_year}）` : "";
+      const basis = r.v.gdp_pc_basis ? ` <span class="sub">${esc(r.v.gdp_pc_basis)}</span>` : "";
+      return `<b>${esc(r.name)}</b> <span class="sub">${esc(r.sub)}</span><br>GDP <b>${money(r.v.gdp)}</b> · 人均 <b>${money(r.v.gdp_pc)}</b>${basis}<br>${count3(r.v.population)} 人${py}`;
+    },
     onHover: (b) => { table.setHot(b ? b.key : null); scatter.setHot(b ? b.key : null); link.hover(b ? rowsHighlight(metros, [b.row]) : null); },
     onClick: (b) => app.selectCity(b.row.ref),
   });
@@ -79,8 +91,25 @@ export function mount(ctx) {
   const cols = [
     { key: "name", label: "城市", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
     { key: "gdp", label: "GDP", value: (r) => r.v.gdp, text: (r) => money(r.v.gdp), bar: { max: gMax, color: "rgba(224,181,76,.35)" } },
-    { key: "gdp_pc", label: "人均 GDP", value: (r) => r.v.gdp_pc, text: (r) => money(r.v.gdp_pc) },
-    { key: "growth", label: "年均增长", value: (r) => r.v.growth, text: (r) => signedPct(r.v.growth) },
+    {
+      key: "gdp_pc", label: "人均 GDP", value: (r) => r.v.gdp_pc,
+      html: (r) => {
+        if (!fin(r.v.gdp_pc)) return "–";
+        const b = r.v.gdp_pc_basis || "";
+        const tag = b.includes("公报") ? "公" : b.includes("/") ? b.replace(/\b20(?=\d{2})/g, "").replace("估算", "") : "估";
+        return `${esc(money(r.v.gdp_pc))} <span class="sub">${esc(tag)}</span>`;
+      },
+      tip: (r) => (fin(r.v.gdp_pc) ? `${dollars(r.v.gdp_pc)}（${r.v.gdp_pc_basis || "估算"}）` : ""),
+    },
+    {
+      key: "growth", label: "年均增长", value: (r) => r.v.growth,
+      html: (r) => {
+        const yrs = spanOf(r);
+        const tag = yrs && yrs !== "2020–2025" ? ` <span class="sub">${esc(yrs.replace(/\b20(?=\d{2})/g, ""))}</span>` : "";
+        return `${esc(signedPct(r.v.growth))}${tag}`;
+      },
+      tip: (r) => (fin(r.v.growth) ? `${signedPct(r.v.growth, 2)}${spanOf(r) ? `（${spanOf(r)}）` : ""}` : ""),
+    },
   ];
   const table = createTable(lBody, {
     caption: "城市 GDP 排名", columns: cols, rows, sort: { key: "gdp", dir: "desc" }, rank: true, maxHeight: 280,
@@ -156,10 +185,31 @@ export function mount(ctx) {
   const brushInfo = document.createElement("div");
   brushInfo.className = "adv-brushinfo";
   scBody.appendChild(brushInfo);
+  const HMT_IDS = new Set(["710000", "810000", "820000"]);
   function brushSummary(sel) {
+    const ml = sel.filter((r) => !HMT_IDS.has(r.key));
+    const hmt = sel.filter((r) => HMT_IDS.has(r.key));
     const pop = sel.reduce((a, r) => a + (r.v.population || 0), 0);
     const gdp = sel.reduce((a, r) => a + (r.v.gdp || 0), 0);
-    return `<b>${sel.length}</b> 个城市已选 · ${count3(pop)} 人 · ${money(gdp)} GDP（占全国 ${pct(gdp / n.gdp)}） ${frameBtn()}<button type="button" class="adv-mini" data-clear>清除</button>`;
+    const gdpYr = n.gdp_year || nation.year || 2025;
+    const natGdpRef = nation.gdp_by_year?.[String(gdpYr)] ?? n.gdp;
+    const mlSameYr = ml.filter((r) => r.ref.gdp_year === gdpYr && fin(r.v.gdp));
+    const mlGdp = mlSameYr.reduce((a, r) => a + r.v.gdp, 0);
+    let shareText = "";
+    if (!ml.length) {
+      shareText = `（仅港澳台，全国分母为 ${gdpYr} 年大陆口径，不计入分母）`;
+    } else if (!hmt.length) {
+      shareText = mlSameYr.length === ml.length && natGdpRef
+        ? `（分子：已选 ${ml.length} 城 ${gdpYr} 年大陆 GDP ${money(mlGdp)}；分母：${gdpYr} 年大陆 GDP ${money(natGdpRef)}，占 ${pct(mlGdp / natGdpRef)}）`
+        : `（所选城市 GDP 年份不一，不直接除以 ${gdpYr} 年大陆 GDP）`;
+    } else {
+      shareText = natGdpRef && mlSameYr.length
+        ? `（其中大陆 ${mlSameYr.length} 城 ${gdpYr} 年 GDP ${money(mlGdp)} ÷ ${gdpYr} 年大陆 GDP ${money(natGdpRef)} = ${pct(mlGdp / natGdpRef)}；港澳台 ${hmt.length} 地不计入大陆分母）`
+        : `（混选大陆与港澳台，全国分母仅含大陆）`;
+    }
+    const popYears = [...new Set(sel.map((r) => r.ref.population_year).filter(Boolean))].sort();
+    const popNote = popYears.length > 1 ? `（人口含 ${popYears.join("/")} 年）` : (popYears.length === 1 ? `（${popYears[0]} 年）` : "");
+    return `<b>${sel.length}</b> 个城市已选 · ${count3(pop)} 人${popNote} · ${money(gdp)} GDP${shareText} ${frameBtn()}<button type="button" class="adv-mini" data-clear>清除</button>`;
   }
   brushInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) { scatter.setSelected(null); link.base(specHighlight()); bubbles.setSelected(null); brushInfo.innerHTML = ""; } });
 
@@ -211,10 +261,10 @@ export function mount(ctx) {
   }
   setIndustry(industry);
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["cn_economy", "cn_census", "cn_economy", "cn_economy"], [
-    "GDP 按产出地统计，就业按居民居住地统计。",
-    `人均 GDP 采用统计表中的 GDP 与常住人口，各地统计年份可能不同。`,
-    "城市 GDP 采用原表公布值，分行业数据按实际披露范围展示。",
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["cn_economy", "cn_census"], [
+    "GDP 按产出地统计（2025 年人民币当年价），就业按居住地统计（大陆 2020 七普，港澳台 2024）。",
+    "人均 GDP 优先采用官方同年公报值（标“公”），其余按 GDP ÷ 期末人口估算，跨年城市标明“25/24”或“25/20”。",
+    "全国占比分母为中国大陆 31 省区市同年 GDP，港澳台不计入大陆分母；港澳台本币按官方汇率折算详见年鉴。",
   ]));
 
   return {

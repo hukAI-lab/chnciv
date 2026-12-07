@@ -130,5 +130,6 @@ class ChineseStatisticsTest(unittest.TestCase):
                  if s["id"] in {"cn_census", "cn_economy", "cn_culture"}}
         self.assertEqual(paths, {"census7/counties.csv", "census7/citizen_groups.csv", "econ/areas.csv",
                                  "econ/city_members.csv", "econ/employment.csv", "econ/population_series.csv",
+                                 "econ/hmt_gdp_fx.csv",
                                  "culture/county_culture.csv", "culture/living.csv", "culture/district_evidence.csv",
                                  "culture/search_aliases.csv"})

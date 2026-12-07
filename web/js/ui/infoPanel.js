@@ -19,7 +19,7 @@ export function yieldGrid(nation, yields, ranks = null, rankOf = 0) {
       const v = yields?.[y.key];
       const r = ranks?.[y.key];
       const label = y.key === "gold" ? "GDP" : y.label;
-      return `<div class="yield-tile" title="${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}: ${esc(y.description || "")}">
+      return `<div class="yield-tile" title="${esc(y.label)}${y.key === "gold" ? "（GDP）" : ""}：${esc(y.description || "")}">
         <div class="ico" style="color:${esc(y.color)}">${glyph(y, 20)}</div>
         <div class="val" style="color:${esc(y.color)};white-space:nowrap">${yieldValue(y, v)}</div>
         <div class="lbl">${esc(label)}</div>
@@ -42,10 +42,13 @@ export function statRow(ic, fallback, label, v, nv, fmt, higherIsGood) {
 }
 
 export function amenities(o, n) {
+  const incLbl = `人均可支配收入${o.income_year ? `（${o.income_year}）` : ""}`;
+  const homeLbl = `住宅均价${o.home_year ? `（${o.home_year}）` : ""}`;
+  const fmtHome = (v) => (v == null ? "–" : `${dollars(v)} 元/平方米`);
   return `
     ${statRow("unemployment", "😐", "失业率", o.unemployment, n.unemployment, (x) => pct(x), false)}
-    ${statRow("l-income", "💵", "人均可支配收入", o.median_income, n.median_income, dollars, true)}
-    ${statRow("l-home", "🏠", "住宅均价", o.home_value, n.home_value, dollars, null)}
+    ${statRow("l-income", "💵", incLbl, o.median_income, n.median_income, dollars, true)}
+    ${statRow("l-home", "🏠", homeLbl, o.home_value, n.home_value, fmtHome, null)}
     ${statRow("l-homeownership", "🔑", "月租金中位数", o.median_rent, n.median_rent, dollars, false)}
     ${statRow(null, "⚖️", "租金收入比", o.rent_burden, n.rent_burden, (x) => pct(x), false)}`;
 }
@@ -76,28 +79,42 @@ export function industries(o, nation, limit = 0) {
     .join("");
 }
 
-export const gdpRow = (o) =>
-  o.gdp != null
-    ? `<div class="stat-row"><span class="sl">${icon("y-gold", "💰", { size: 14 })}GDP${o.gdp_year ? ` (${o.gdp_year})` : ""}</span><span><b>${money(o.gdp)}</b>${
-        o.population ? `<span class="cmp">${money(o.gdp / o.population)} 人均</span>` : ""}</span></div>`
-    : "";
+export const gdpRow = (o) => {
+  if (o.gdp == null) return "";
+  const pc = o.gdp_per_capita_official != null ? o.gdp_per_capita_official : (o.population ? o.gdp / o.population : null);
+  const tag = o.gdp_per_capita_official != null
+    ? "公报人均"
+    : o.gdp_year && o.population_year && o.gdp_year !== o.population_year
+      ? `人均（${o.gdp_year}/${o.population_year}估算）`
+      : "人均（估算）";
+  const rowTip = o.gdp_note ? ` title="${esc(o.gdp_note)}"` : "";
+  return `<div class="stat-row"${rowTip}><span class="sl">${icon("y-gold", "💰", { size: 14 })}GDP${o.gdp_year ? `（${o.gdp_year}）` : ""}</span><span><b>${money(o.gdp)}</b>${
+    pc != null ? `<span class="cmp" title="${esc(o.gdp_per_capita_note || tag)}">${money(pc)} ${esc(tag)}</span>` : ""}</span></div>`;
+};
 
-// " · ▲ 3.4% since 2021" from growth / growth_years (cities and states), compared with the U.S. in the tooltip.
+// " · ▲ 3.4% since 2021" from growth / growth_years (cities and states), compared with the nation in the tooltip.
 // Empty when growth is missing (null means "not measured", never zero).
 export function growthSpan(o, n = null) {
   if (!Number.isFinite(o?.growth)) return "";
   const yrs = Array.isArray(o.growth_years) && o.growth_years.length === 2 ? o.growth_years : null;
+  const nYrs = Array.isArray(n?.growth_years) && n.growth_years.length === 2 ? n.growth_years : null;
   const p = (g) => `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(1)}%`;
   const period = yrs ? `${yrs[0]}–${yrs[1]}` : "最近一次统计区间";
-  const us = Number.isFinite(n?.growth) ? `（全国 ${p(n.growth)})` : "";
-  const tip = `${period} 年常住人口复合年均增长： ${p(o.growth)}${us}`;
+  const nPeriod = nYrs ? `${nYrs[0]}–${nYrs[1]} ` : "";
+  const us = Number.isFinite(n?.growth) ? `（全国 ${nPeriod}${p(n.growth)}）` : "";
+  const tip = `${period} 年人口复合年均增长： ${p(o.growth)}${us}`;
   const cls = o.growth >= 0 ? "good" : "bad";
   return ` · <span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "▲" : "▼"} ${Math.abs(o.growth * 100).toFixed(1)}%${
     yrs ? ` <span class="since">${yrs[0]}–${yrs[1]}</span>` : ""}</span>`;
 }
 
-export const popLine = (o, extra = "") =>
-  `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} <b>${int(o.population)}</b> 人 · ${int(o.employed)} 人就业${extra}</div>`;
+export const popLine = (o, extra = "") => {
+  const def = o.pop_meta?.definition ? ` <span class="muted">${esc(o.pop_meta.definition)}${o.population_year ? `（${o.population_year}）` : ""}</span>` : "";
+  const tip = o.pop_meta?.components
+    ? ` title="常住居民 ${int(o.pop_meta.components.usual_residents)} + 流动居民 ${int(o.pop_meta.components.mobile_residents)}"`
+    : o.pop_meta?.scope_note ? ` title="${esc(o.pop_meta.scope_note)}"` : "";
+  return `<div class="cp-pop"${tip}>${icon("pop", "👥", { size: 16 })} <b>${int(o.population)}</b> 人${def} · ${int(o.employed)} 人就业${extra}</div>`;
+};
 
 /**
  * Fill and show the panel.

@@ -22,6 +22,34 @@ const TABS = [
 ];
 
 const signed = (g, d = 1) => (g == null ? "–" : `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(d)}%`);
+const HMT_IDS = new Set(["710000", "810000", "820000"]);
+function gdpPerCapInfo(o) {
+  if (o.gdp_per_capita_official != null) {
+    return {
+      val: o.gdp_per_capita_official,
+      tag: `${o.gdp_year || ""} 公报值`,
+      shortTag: "公报值",
+      tip: o.gdp_per_capita_note || "官方统计公报人均 GDP",
+    };
+  }
+  const val = o.gdp != null && o.population ? o.gdp / o.population : null;
+  if (val == null) return { val: null, tag: "", shortTag: "", tip: "" };
+  const py = o.population_year ?? (Array.isArray(o.growth_years) && o.growth_years.length ? o.growth_years.at(-1) : null);
+  if (o.gdp_year && py && o.gdp_year !== py) {
+    return {
+      val,
+      tag: `跨年估算（${o.gdp_year} GDP / ${py} 人口）`,
+      shortTag: `${o.gdp_year}/${py}估算`,
+      tip: `按 ${o.gdp_year} 年 GDP ÷ ${py} 年人口估算`,
+    };
+  }
+  return {
+    val,
+    tag: `${o.gdp_year || ""} 同年估算（年末人口）`,
+    shortTag: "估算",
+    tip: `按 ${o.gdp_year || ""} 年 GDP ÷ 期末人口估算`,
+  };
+}
 const rankCache = new WeakMap();
 function countOf(cities, key) {
   let m = rankCache.get(cities);
@@ -58,10 +86,12 @@ function header(m) {
     : `<span class="chip">${esc(s.abbr)}</span>`)).join("");
   const g = Number.isFinite(c.growth) ? c.growth : null;
   const yrs = Array.isArray(c.growth_years) ? c.growth_years : null;
-  const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="常住人口复合年均增长 ${yrs ? `${yrs[0]}–${yrs[1]}` : ""} · 全国 ${signed(n.growth)}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>${yrs.join("–")}</small>` : ""}</span>`;
-  const perCap = c.gdp != null && c.population ? c.gdp / c.population : null;
-  const popYear = Array.isArray(c.growth_years) && c.growth_years.length ? c.growth_years.at(-1) : null;
-  const perCapTip = c.gdp_year && popYear && c.gdp_year !== popYear ? ` title="按 ${c.gdp_year} 年 GDP ÷ ${popYear} 年人口估算"` : "";
+  const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="人口复合年均增长 ${yrs ? `${yrs[0]}–${yrs[1]}` : ""} · 全国 ${signed(n.growth)}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>${yrs.join("–")}</small>` : ""}</span>`;
+  const pc = gdpPerCapInfo(c);
+  const popLbl = c.pop_meta?.definition || "常住人口";
+  const popTip = c.pop_meta?.components
+    ? ` title="修订总人口 ${int(c.population)} = 常住居民 ${int(c.pop_meta.components.usual_residents)} + 流动居民 ${int(c.pop_meta.components.mobile_residents)}"`
+    : c.pop_meta?.scope_note ? ` title="${esc(c.pop_meta.scope_note)}"` : "";
   const r = c.ranks || {};
   const N = (k) => countOf(cities, k);
   return `
@@ -80,9 +110,9 @@ function header(m) {
       </div>
     </div>
     <div class="cv-headline">
-      <div class="cv-big"><span class="lbl">${icon("pop", "👥", { size: 13 })} 人口</span><b>${int(c.population)}</b>${growth}</div>
-      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${
-        perCap != null ? `<span class="cv-sub"${perCapTip}>${money(perCap)} 人均</span>` : ""}</div>
+      <div class="cv-big"${popTip}><span class="lbl">${icon("pop", "👥", { size: 13 })} ${esc(popLbl)}${c.population_year ? `（${c.population_year}）` : ""}</span><b>${int(c.population)}</b>${growth}</div>
+      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? `（${c.gdp_year}）` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${
+        pc.val != null ? `<span class="cv-sub" title="${esc(pc.tip)}">${money(pc.val)} 人均 · ${esc(pc.shortTag)}</span>` : ""}</div>
     </div>
     <div class="cv-ranks" aria-label="${cities.length} 个城市的排名">
       ${rankBadge(r.population, N("population"), "人口")}
@@ -98,48 +128,69 @@ function header(m) {
 
 // --- citizens ------------------------------------------------------------------------------------------------------
 function citizens(m) {
-  const c = m.city, n = m.nation.nation;
+  const c = m.city, nat = m.nation, n = nat.nation;
   const series = popSeries(c);
-  const ch = series.length >= 2 ? series.at(-1).value / series[0].value - 1 : null;
-  // sub: the small line beside the value; by default the U.S. value, left out when there is none.
+  const breaks = c.pop_meta?.breaks || [];
+  const hasBreak = breaks.length > 0;
+  // When a scope break exists, compute headline change over the latest continuous segment instead of bridging broken years.
+  const segStart = hasBreak ? series.filter((p) => p.year >= Math.max(...breaks))[0] : series[0];
+  const ch = segStart && series.length >= 2 && series.at(-1).year > segStart.year
+    ? series.at(-1).value / segStart.value - 1 : null;
+  const chSpan = hasBreak && segStart ? `${segStart.year}–${series.at(-1).year}` : (series.length ? `${series[0].year}–${series.at(-1).year}` : "");
+  // sub: the small line beside the value; by default the national value, left out when there is none.
   const row = (ic, fb, label, v, us, fmt, better, max, sub = us != null ? `全国 ${fmt(us)}` : "", tick = us) => `
     <div class="cv-stat">
       <div class="cv-stat-top"><span class="sl">${icon(ic, fb, { size: 14 })}${esc(label)}</span>
         <span class="sv"><b>${v == null ? "–" : fmt(v)}</b>${sub ? `<small>${sub}</small>` : ""}</span></div>
       ${meter(v, tick, max ?? Math.max(v || 0, us || 0) * 1.35, better)}
     </div>`;
-  // Employed residents: no U.S. figure to set beside a count, so the share 的居民 (and the U.S. share).
-  const empShare = c.employed != null && c.population > 0 ? c.employed / c.population : null;
-  const usEmpShare = n.employed != null && n.population > 0 ? n.employed / n.population : null;
-  const empSub = empShare == null ? ""
-    : `${pct(empShare)} 的居民${usEmpShare != null ? ` · 全国 ${pct(usEmpShare)}` : ""}`;
+  // Compare seven-census (2020) employment against same point-in-time census population (HMT employment is 2024).
+  const empYr = HMT_IDS.has(c.id) ? 2024 : 2020;
+  const empPop = c.pop_series?.[String(empYr)] ?? null;
+  const empShare = c.employed != null && empPop > 0 ? c.employed / empPop : null;
+  const natCensus2020 = nat.census_pop_2020 ?? nat.pop_by_year?.["2020"] ?? null;
+  const usEmpShare = n.employed != null && natCensus2020 > 0 ? n.employed / natCensus2020 : null;
+  const empSub = empShare == null
+    ? (c.employed != null ? `${empYr} 年统计就业` : "")
+    : `占 ${empYr} 人口 ${pct(empShare)}${usEmpShare != null ? ` · 全国七普 ${pct(usEmpShare)}` : ""}`;
   const multi = m.tiles.length > 1;
   const tilesNote = multi
     ? `地图上的城市地格显示 <b>估算人口</b> （县级人口密度 × 格面积）和
        <b>主要地表覆盖</b> （占地格陆地的比例）${m.residentsSum > 0
         ? `。共 ${m.tiles.length} 格，估算人口约 ${compact(m.residentsSum)} 人` : ""}。`
     : `该城市以一个地格表示（约 ${compact(m.hexArea)} 平方公里）。`;
+  const popLbl = c.pop_meta?.definition || "常住人口";
+  const popExtraNotes = [];
+  if (c.pop_meta?.components) {
+    popExtraNotes.push(`2025 年底修订总人口 ${int(c.population)} = 常住居民 ${int(c.pop_meta.components.usual_residents)} + 流动居民 ${int(c.pop_meta.components.mobile_residents)}（香港政府统计处 ${esc(c.pop_meta.revision || "")}）。`);
+  } else if (c.pop_meta?.definition && c.pop_meta.definition !== "年末常住人口" && c.pop_meta.definition !== "七普常住人口") {
+    popExtraNotes.push(`统计口径：${esc(c.pop_meta.definition)}${c.pop_meta.point_in_time ? `（${esc(c.pop_meta.point_in_time)}）` : ""}。`);
+  }
+  if (c.pop_meta?.scope_note) popExtraNotes.push(esc(c.pop_meta.scope_note));
+  const incYr = c.income_year || n.income_year;
+  const homeYr = c.home_year || n.home_year;
+  const fmtHome = (v) => (v == null ? "–" : `${dollars(v)} 元/平方米`);
   return `
   <section class="cv-sec" id="cv-citizens" data-sec="citizens" aria-labelledby="cv-h-citizens">
     <h3 id="cv-h-citizens">${icon("pop", "👥", { size: 15 })}市民</h3>
     <div class="cv-citizens" data-citizens>${citizensHtml(m, undefined)}</div>
     <h4 class="cv-h4">人口</h4>
     <div class="cv-card">
-      <div class="cv-card-h"><span>常住人口 ${series.length ? `${series[0].year}–${series.at(-1).year}` : ""}</span>${
-        ch != null ? `<span class="${ch >= 0 ? "good" : "bad"}">${signed(ch)}</span>` : ""}</div>
-      ${sparkline(series, { fmt: (v) => popShort(v), title: `${c.name}历年常住人口` })}
-      <p class="cv-note">各地公布的历年常住人口。悬停或点击年份可查看数值。</p>
+      <div class="cv-card-h"><span>${esc(popLbl)} ${series.length ? `${series[0].year}–${series.at(-1).year}` : ""}</span>${
+        ch != null ? `<span class="${ch >= 0 ? "good" : "bad"}"${hasBreak ? ` title="仅统计连续口径区间 ${esc(chSpan)}"` : ""}>${signed(ch)}${hasBreak ? `（${esc(chSpan)}）` : ""}</span>` : ""}</div>
+      ${sparkline(series, { fmt: (v) => popShort(v), title: `${c.name}历年${popLbl}`, breaks })}
+      <p class="cv-note">${popExtraNotes.length ? popExtraNotes.join(" ") : "各地公布的历年常住人口。"}悬停或点击年份可查看数值。</p>
     </div>
     <div class="cv-stats">
-      ${row("pop", "👥", "就业居民", c.employed, null, int, null, c.population, empSub, usEmpShare != null ? usEmpShare * c.population : null)}
+      ${row("pop", "👥", `就业居民（${empYr}）`, c.employed, null, int, null, empPop || c.population, empSub, usEmpShare != null && (empPop || c.population) ? usEmpShare * (empPop || c.population) : null)}
       ${row("unemployment", "😐", "失业率", c.unemployment, n.unemployment, (x) => pct(x), "low")}
-      ${row("l-income", "💵", "人均可支配收入", c.median_income, n.median_income, dollars, "high")}
+      ${row("l-income", "💵", `人均可支配收入${incYr ? `（${incYr}）` : ""}`, c.median_income, n.median_income, dollars, "high")}
       ${row("l-homeownership", "🔑", "月租金中位数", c.median_rent, n.median_rent, dollars, null)}
-      ${row("l-home", "🏠", "住宅均价", c.home_value, n.home_value, dollars, null)}
+      ${row("l-home", "🏠", `住宅均价${homeYr ? `（${homeYr}）` : ""}`, c.home_value, n.home_value, fmtHome, null)}
       ${row(null, "⚖️", "租金收入比", c.rent_burden, n.rent_burden, (x) => pct(x), "low")}
     </div>
     <div class="cv-legend-tiles">${tileLegend(m)}<p>${tilesNote}</p></div>
-    <h4 class="cv-h4">下辖区县 <span class="muted">(${(c.counties || []).length})</span></h4>
+    <h4 class="cv-h4">下辖区县 <span class="muted">（${(c.counties || []).length}）</span></h4>
     <div class="cv-counties" data-counties><p class="muted cv-note">正在加载县级数据…</p></div>
   </section>`;
 }
@@ -160,9 +211,9 @@ export function countiesTable(m, data) {
   if (!rows.length) return `<p class="muted cv-note">暂无该城市的县级记录。</p>`;
   const maxPop = rows[0][col.population] || 1;
   const show = rows.slice(0, 8);
-  const vint = data.vintage ? ` (${esc(data.vintage)})` : "";
+  const vint = data.vintage ? `（${esc(data.vintage)}）` : "";
   return `<div class="cv-ctable" role="table" aria-label="所辖县级行政区">
-    <div class="cv-cr cv-cr-h" role="row"><span role="columnheader">县级行政区</span><span role="columnheader">人口</span><span role="columnheader">/km²</span><span role="columnheader">可支配收入</span></div>
+    <div class="cv-cr cv-cr-h" role="row"><span role="columnheader">县级行政区</span><span role="columnheader">人口</span><span role="columnheader">人/平方公里</span><span role="columnheader">可支配收入</span></div>
     ${show.map((r) => `<div class="cv-cr" role="row">
       <span role="cell" class="cv-cn">${esc(r[col.name])} <small>${esc(r[col.state])}</small>${bar(r[col.population] / maxPop, "var(--sc, #c9a45c)")}</span>
       <span role="cell">${compact(r[col.population])}</span><span role="cell">${r[col.density] != null ? int(r[col.density]) : "–"}</span>
@@ -186,8 +237,10 @@ function economy(m) {
   const c = m.city, nat = m.nation, n = nat.nation;
   const r = c.ranks || {};
   const cities = m.cityList;
-  const perCap = c.gdp != null && c.population ? c.gdp / c.population : null;
-  const usPerCap = n.gdp && n.population ? n.gdp / n.population : null;
+  const pc = gdpPerCapInfo(c);
+  const usPc = gdpPerCapInfo(n);
+  const perCap = pc.val;
+  const usPerCap = usPc.val;
   const yields = nat.yields.map((y) => {
     const v = c.yields?.[y.key];
     const rk = r[y.key];
@@ -205,26 +258,41 @@ function economy(m) {
       <span class="cv-ind-v">${money(d.value)} <small>${pct(d.share, 0)}</small></span>
       ${bar(d.share / maxShare, "#7c8494", 0)}
     </div>`
-    : `<div class="cv-ind" title="${esc(d.label)}: ${money(d.value)} (${pct(d.share)}；全国同业占比 ${pct(d.natShare)})${d.estimated ? "。含估算值。" : ""}">
+    : `<div class="cv-ind" title="${esc(d.label)}：${money(d.value)}（${pct(d.share)}；全国同业占比 ${pct(d.natShare)}）${d.estimated ? "。含估算值。" : ""}">
       <span class="cv-ind-ic" style="--bg:${esc(d.color)}">${icon(d.icon, "•", { size: 13 })}</span>
       <span class="cv-ind-n">${esc(d.short)}${lqBadge(d.lq)}</span>
       <span class="cv-ind-v">${d.estimated ? "≈" : ""}${money(d.value)} <small>${pct(d.share, 0)}</small></span>
       ${bar(d.share / maxShare, d.lq != null && d.lq >= 1.25 ? "#9fd76a" : "#c9a45c", d.natShare / maxShare)}
     </div>`;
-  const isHmt = c.id === "710000" || c.id === "810000" || c.id === "820000";
-  const popYear = Array.isArray(c.growth_years) && c.growth_years.length ? c.growth_years.at(-1) : null;
-  const perCapNote = c.gdp_year && popYear && c.gdp_year !== popYear ? `（${c.gdp_year} GDP / ${popYear} 人口）` : "";
+  const isHmt = HMT_IDS.has(c.id);
+  const popYear = c.population_year ?? (Array.isArray(c.growth_years) && c.growth_years.length ? c.growth_years.at(-1) : null);
   const natGdpRef = !isHmt && c.gdp_year ? (nat.gdp_by_year?.[String(c.gdp_year)] ?? (c.gdp_year === nat.year ? n.gdp : null)) : null;
+  const isCensus2020 = !isHmt && popYear === 2020;
+  const natPopRef = !isHmt && popYear
+    ? (isCensus2020 ? (nat.census_pop_2020 ?? nat.pop_by_year?.["2020"] ?? null) : (nat.pop_by_year?.[String(popYear)] ?? (popYear === nat.year ? n.population : null)))
+    : null;
   const gdpShare = c.gdp != null && natGdpRef ? pct(c.gdp / natGdpRef, 2) : "–";
-  const gdpShareSub = isHmt ? "全国为大陆口径" : natGdpRef ? `${c.gdp_year} 年大陆口径 · ${pct(c.population / n.population, 2)} 人口` : "缺同年全国分母";
+  const popRefLbl = isCensus2020 ? "2020 七普同时点大陆" : `${popYear} 同年大陆`;
+  const popShareText = !isHmt && c.population != null && natPopRef
+    ? `${pct(c.population / natPopRef, 2)} 人口（${popRefLbl}）`
+    : (!isHmt ? "缺同年全国人口分母" : "");
+  const gdpShareSub = isHmt
+    ? "全国为大陆口径，港澳台不计入分母"
+    : natGdpRef
+      ? `${c.gdp_year} 大陆 GDP · ${popShareText}`
+      : "缺同年全国分母";
+  const fxNote = c.gdp_fx
+    ? ` 汇率换算：${int(c.gdp_fx.local_amount)} ${c.gdp_fx.local_unit}（${c.gdp_fx.gdp_source_table}），按 ${c.gdp_fx.rate_value} ${c.gdp_fx.rate_direction}（${c.gdp_fx.fx_source_table}）折算人民币。`
+    : "";
+  const gdpNote = c.gdp_note ? ` 口径提示：${c.gdp_note}。` : "";
   return `
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
     <h3 id="cv-h-economy">${icon("y-gold", "💰", { size: 15 })}经济</h3>
     <div class="cv-gdp">
-      <div><span class="lbl">GDP${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} / ${countOf(cities, "gdp")}</small>` : ""}</div>
-      <div${perCapNote ? ` title="按 ${esc(perCapNote)}估算"` : ""}><span class="lbl">人均 GDP</span><b style="white-space:nowrap">${money(perCap)}</b>${
-        usPerCap ? `<small class="${perCap >= usPerCap ? "good" : "bad"}">${perCapNote || `全国 ${money(usPerCap)}`}</small>` : ""}</div>
-      <div><span class="lbl">占全国 GDP</span><b>${gdpShare}</b><small>${esc(gdpShareSub)}</small></div>
+      <div${c.gdp_note ? ` title="${esc(c.gdp_note)}"` : ""}><span class="lbl">GDP${c.gdp_year ? `（${c.gdp_year}）` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} / ${countOf(cities, "gdp")}${c.gdp_note ? " · 二级汇总" : ""}</small>` : ""}</div>
+      <div title="${esc(pc.tip)}"><span class="lbl">人均 GDP</span><b style="white-space:nowrap">${money(perCap)}</b>${
+        pc.val != null ? `<small class="${usPerCap != null ? (perCap >= usPerCap ? "good" : "bad") : ""}">${esc(pc.tag)}${usPerCap != null ? ` · 全国 ${money(usPerCap)}` : ""}</small>` : ""}</div>
+      <div title="${esc(isHmt ? "全国 GDP 与人口分母均为中国大陆 31 省区市口径" : `分子：${c.name} ${c.gdp_year || ""} 年 GDP；分母：${c.gdp_year || ""} 年大陆全国 GDP${natPopRef ? `；人口占比：${popYear} 年本地人口 ÷ ${popRefLbl}人口（${int(natPopRef)}）` : ""}`)}"><span class="lbl">占全国 GDP</span><b>${gdpShare}</b><small>${esc(gdpShareSub)}</small></div>
     </div>
     <h4 class="cv-h4">五维产出 <span class="muted">城市排名</span></h4>
     <div class="cv-yields">${yields}</div>
@@ -232,7 +300,7 @@ function economy(m) {
     ${gi.length ? `<div class="cv-inds">${gi.slice(0, 8).map(gdpRow).join("")}</div>
       ${gi.length > 8 ? `<details class="cv-more"><summary>全部 ${gi.length} 个行业</summary><div class="cv-inds">${gi.slice(8).map(gdpRow).join("")}</div></details>` : ""}`
       : `<p class="muted cv-note">暂无该城市的分行业 GDP。</p>`}
-    <p class="cv-note">${esc(nat.gdp_vintage || "各地公开统计")}${(nat.gdp_vintage || "").includes("人民币当年价") ? "" : "，人民币当年价"}。×N 表示该行业在本地 GDP 中的占比为全国的 N 倍。${
+    <p class="cv-note">${esc(nat.gdp_vintage || "各地公开统计")}${(nat.gdp_vintage || "").includes("人民币当年价") ? "" : "，人民币当年价"}。×N 表示该行业在本地 GDP 中的占比为全国的 N 倍。${esc(gdpNote)}${esc(fxNote)}${
       gi.some((d) => d.estimated) ? " ≈ 表示含估算值。" : ""}${
       gi.some((d) => d.undisclosed) ? " 未披露部分按总量与分项之差列示。" : ""}</p>
   </section>`;
@@ -242,7 +310,7 @@ function economy(m) {
 function workforce(m) {
   const cards = m.inds.map((d) => {
     const spec = d.lq != null && d.lq >= 1.25;
-    return `<div class="cv-bld${spec ? " spec" : ""}" title="${esc(d.label)}: ${int(d.jobs)} 名居民在此行业就业（${pct(d.share)}；全国 ${pct(d.natShare)})">
+    return `<div class="cv-bld${spec ? " spec" : ""}" title="${esc(d.label)}: ${int(d.jobs)} 名居民在此行业就业（${pct(d.share)}；全国 ${pct(d.natShare)}）">
       ${medallion(d.icon, "•", d.color, 17)}
       <div class="cv-bld-t"><span class="cv-bld-n">${esc(d.short)}</span>
         <span class="cv-bld-v">${compact(d.jobs)} <small>${pct(d.share, 1)}</small></span></div>
@@ -260,19 +328,26 @@ function workforce(m) {
 
 // --- resources -----------------------------------------------------------------------------------------------------
 function resources(m) {
+  const cityState = (m.city.states || []).join("–");
   const list = m.sites.map((s, k) => {
     const t = s.type;
-    const val = resourceValue(s.item, t, compact);
-    return `<button type="button" class="cv-site" data-site="${k}" title="定位 ${esc(s.item.name)}">
+    const isSplit = !!(s.item.cbsa_shares && s.cityValue != null);
+    const val = isSplit
+      ? `${resourceValue({ ...s.item, value: s.cityValue }, t, compact)}（本市）`
+      : resourceValue(s.item, t, compact);
+    const stLbl = isSplit ? (cityState || s.item.state || "") : (s.item.state || "");
+    const splitNote = isSplit ? `同格合绘总计 ${resourceValue(s.item, t, compact)}，仅按本市份额计入` : "";
+    return `<button type="button" class="cv-site" data-site="${k}" title="定位 ${esc(s.item.name)}${splitNote ? `（${esc(splitNote)}）` : ""}">
       <span class="cv-med" style="--bg:${esc(t?.color || "#3a4a5e")}">${glyph(t, 16)}</span>
-      <span class="cv-site-t"><b>${esc(s.item.name)}</b><small>${esc(t?.name || s.item.type)}${s.item.state ? ` · ${esc(s.item.state)}` : ""}</small>
+      <span class="cv-site-t"><b>${esc(s.item.name)}</b><small>${esc(t?.name || s.item.type)}${stLbl ? ` · ${esc(stLbl)}` : ""}${isSplit ? " · 跨市合绘" : ""}</small>
         ${s.item.detail ? `<small class="cv-site-d">${esc(s.item.detail)}</small>` : ""}</span>
       <span class="cv-site-v">${esc(val)}<i aria-hidden="true">›</i></span>
     </button>`;
   }).join("");
   const cats = {};
   for (const s of m.sites) cats[s.type?.category || "other"] = (cats[s.type?.category || "other"] || 0) + 1;
-  const mw = m.sites.filter((s) => s.type?.unit === "MW").reduce((a, s) => a + (s.item.value || 0), 0);
+  const mw = m.sites.filter((s) => s.type?.unit === "MW").reduce((a, s) => a + (s.cityValue ?? s.item.value ?? 0), 0);
+  const hasSplit = m.sites.some((s) => s.item.cbsa_shares);
   const summary = m.sites.length
     ? `<p class="cv-lead">${m.sites.length} 个入图地点${
       mw ? ` · ${mw >= 1000 ? `${(mw / 1000).toFixed(1)} GW` : `${Math.round(mw)} MW`} 入图装机容量` : ""}。点击可定位。</p>`
@@ -282,21 +357,24 @@ function resources(m) {
     <h3 id="cv-h-resources">${icon("resources", "⛏️", { size: 15 })}资源</h3>
     ${summary}
     <div class="cv-sites">${list}</div>
-    ${m.sites.length ? `<p class="cv-note">显示所在格中心落入本市辖区的资源点。</p>` : ""}
+    ${m.sites.length ? `<p class="cv-note">按原始点行政归属汇总本市辖区资源点${hasSplit ? "；跨市/跨省同格合绘电厂仅计入本市实际装机份额" : ""}。</p>` : ""}
   </section>`;
 }
 
 // --- compare -------------------------------------------------------------------------------------------------------
 const COMPARE = {
   size: [
-    ["人口", (c) => c.population, (v) => popShort(v)],
-    ["人均 GDP", (c) => (c.gdp != null && c.population ? c.gdp / c.population : null), money],
+    ["人口", (c) => c.population, (v, c) => `${popShort(v)}${c.population_year && c.population_year !== 2025 ? `（${c.population_year}）` : ""}`],
+    ["人均 GDP", (c) => gdpPerCapInfo(c).val, (v, c) => `${money(v)}（${gdpPerCapInfo(c).shortTag}）`],
     ["可支配收入", (c) => c.median_income, money],
-    ["年均增长", (c) => (Number.isFinite(c.growth) ? c.growth : null), (v) => signed(v)],
+    ["年均增长", (c) => (Number.isFinite(c.growth) ? c.growth : null), (v, c) => {
+      const yrs = Array.isArray(c.growth_years) && c.growth_years.length === 2 ? `${c.growth_years[0]}–${c.growth_years[1]}` : "";
+      return yrs && yrs !== "2020–2025" ? `${signed(v)}（${yrs}）` : signed(v);
+    }],
   ],
   housing: [
-    ["住宅均价", (c) => c.home_value, money],
-    ["月租金", (c) => c.median_rent, (v) => (v == null ? "–" : "$" + int(v))],
+    ["住宅均价", (c) => c.home_value, (v) => (v == null ? "–" : `${dollars(v)}/平方米`)],
+    ["月租金", (c) => c.median_rent, (v) => (v == null ? "–" : dollars(v))],
     ["租金收入比", (c) => c.rent_burden, (v) => pct(v, 0)],
     ["失业率", (c) => c.unemployment, (v) => pct(v)],
   ],
@@ -313,7 +391,7 @@ export function compareTable(m, set = "size") {
       ${cols.map(([, f, fmt], j) => {
         const v = f(c);
         const col = v != null && v < 0 ? "#f08a6a" : k === 0 ? "#ecd08e" : "#8fa6bd";
-        return `<span role="cell"><em>${v == null ? "–" : esc(fmt(v))}</em>${bar(v == null ? 0 : Math.abs(v) / max[j], col)}</span>`;
+        return `<span role="cell"><em>${v == null ? "–" : esc(fmt(v, c))}</em>${bar(v == null ? 0 : Math.abs(v) / max[j], col)}</span>`;
       }).join("")}
     </div>`).join("")}
   </div>`;

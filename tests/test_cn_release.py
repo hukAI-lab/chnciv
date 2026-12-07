@@ -151,6 +151,119 @@ class ChinaReleaseTests(unittest.TestCase):
         self.assertIn("6 岁及以上", (WEB / "js/ext/cityView/citizens.js").read_text(encoding="utf-8"))
         self.assertIn("居民就业行业", (WEB / "js/ext/cityView/index.js").read_text(encoding="utf-8"))
 
+    def test_pre_release_17_audit_fixes(self):
+        import csv as _csv
+        cities = {c["id"]: c for c in self.data["cities"]}
+        states = {s["abbr"]: s for s in self.data["states"]}
+        nation = self.data["nation"]
+        # A1: Official 2024 year-end population for Guangzhou, Shenzhen, Quanzhou & recomputed Quanzhou CAGR / GDP per cap
+        self.assertEqual(cities["440100"]["pop_series"]["2024"], 18_978_000)
+        self.assertEqual(cities["440300"]["pop_series"]["2024"], 17_989_500)
+        self.assertEqual(cities["350500"]["pop_series"]["2024"], 8_914_000)
+        self.assertEqual(cities["350500"]["population"], 8_914_000)
+        self.assertAlmostEqual(cities["350500"]["growth"], 0.003729, places=5)
+        self.assertEqual(round(cities["350500"]["gdp"] / cities["350500"]["population"]), 154_570)
+        # A2: Tonghua scope break at 2020, Danzhou 2010 aligned with Yangpu, and 43 partial-coverage cities annotated
+        self.assertEqual(cities["220500"]["pop_meta"]["breaks"], [2020])
+        self.assertEqual(cities["220500"]["growth_years"], [2020, 2025])
+        self.assertEqual(cities["460400"]["pop_series"]["2010"], 932_362)
+        cz_cities = self.data["citizens"]["cities"]
+        partial_ids = {cid for cid, entry in cz_cities.items() if entry and (entry.get("coverage") or {}).get("partial")}
+        self.assertEqual(len(partial_ids), 43)
+        self.assertTrue({"371000", "220500", "610400", "130600", "330100", "220100"} <= partial_ids)
+        self.assertNotIn("公主岭", cz_cities["220100"]["coverage"]["reason"])
+        self.assertIn("未逐城核实", cz_cities["371000"]["coverage"]["reason"])
+        # A3: HK/MO/TW 2024 & 2025 aligned comparable series and definitions
+        hk_c, hk_s = cities["810000"], states["港"]
+        self.assertEqual((hk_c["pop_series"]["2024"], hk_c["population"]), (7_500_600, 7_508_700))
+        self.assertEqual(hk_s["population"], 7_508_700)
+        self.assertEqual((cities["820000"]["pop_series"]["2024"], cities["820000"]["population"]), (688_300, 688_900))
+        self.assertEqual((cities["710000"]["pop_series"]["2024"], cities["710000"]["population"]), (23_400_220, 23_299_132))
+        comp = hk_c["pop_meta"]["components"]
+        self.assertEqual((comp["usual_residents"], comp["mobile_residents"]), (7_242_100, 266_600))
+        self.assertEqual(comp["usual_residents"] + comp["mobile_residents"], hk_c["population"])
+        self.assertEqual(cities["710000"]["pop_meta"]["definition"], "户籍登记人口")
+        self.assertEqual(cities["820000"]["pop_meta"]["definition"], "期末总人口")
+        # A4: Same-year & 2020 census point-in-time national population denominators & HMT guards
+        self.assertEqual(nation["census_pop_2020"], 1_411_778_724)
+        self.assertEqual(nation["pop_by_year"]["2020"], 1_412_120_000)
+        self.assertEqual(nation["pop_by_year"]["2025"], 1_404_890_000)
+        self.assertIn("census_pop_2020", (WEB / "js/ext/cityView/screen.js").read_text(encoding="utf-8"))
+        self.assertIn("census_pop_2020", (WEB / "js/ext/advisors/views/people.js").read_text(encoding="utf-8"))
+        self.assertIn("census_pop_2020", (WEB / "js/ui/yieldReport.js").read_text(encoding="utf-8"))
+        self.assertIn("HMT_IDS", (WEB / "js/ext/advisors/views/economy.js").read_text(encoding="utf-8"))
+        self.assertIn("HMT_SUBS", (WEB / "js/ext/advisors/views/people.js").read_text(encoding="utf-8"))
+        # A5: Raw-point provincial & city energy attribution (state_shares + cbsa_shares), MW conservation, offshore decoupling
+        res = self.data["resources"]
+        by_name = {it["name"]: it for it in res["items"]}
+        self.assertEqual(by_name["Ningdong NGEI"]["state_shares"], {"宁": 520.0, "蒙": 300.0})
+        self.assertEqual(by_name["Ningdong NGEI"]["cbsa_shares"], {"640100": 400.0, "150600": 300.0, "640300": 120.0})
+        self.assertEqual(by_name["Saihanba"]["state_shares"], {"蒙": 432.8, "冀": 253.7})
+        self.assertEqual(by_name["Saihanba"]["cbsa_shares"], {"150400": 432.8, "130800": 253.7})
+        self.assertEqual(by_name["宁夏腾格里沙漠新能源光伏基地"]["state_shares"], {"蒙": 3000.0, "宁": 70.0})
+        self.assertEqual(by_name["宁夏腾格里沙漠新能源光伏基地"]["cbsa_shares"], {"152900": 3000.0, "640500": 70.0})
+        for it in res["items"]:
+            if it.get("cbsa_shares"):
+                self.assertAlmostEqual(sum(it["cbsa_shares"].values()), it["value"], places=3)
+        mw_types = {t["id"] for t in res["types"] if t["unit"] == "MW"}
+        nat_mw = sum(res["summary"]["national"].get(t, {}).get("value", 0) or 0 for t in mw_types)
+        st_mw = sum(s["energy"]["total"] for s in self.data["states"] if s.get("energy"))
+        self.assertAlmostEqual(nat_mw, st_mw, places=4)
+        for sid in ("oil_bohai", "oil_nanhai_e", "oil_nanhai_w", "gas_shenhai1", "gas_donghai"):
+            item = next(it for it in res["items"] if sid in it["source_ids"])
+            self.assertIsNone(item["state"])
+            self.assertIsNone(item["cbsa"])
+            self.assertTrue(item.get("offshore"))
+        self.assertEqual((by_name["Lamma Gas"]["state"], by_name["Lamma Gas"]["cbsa"]), ("港", "810000"))
+        self.assertIn("!r.state && r.offshore", (WEB / "js/ext/advisors/views/energy.js").read_text(encoding="utf-8"))
+        # B1–B3: Dynamic topbar year, official per-capita GDP vs estimate, explicit 2024 income/home years, Hotan gdp_note
+        self.assertNotIn("2024 年", (WEB / "js/ui/topbar.js").read_text(encoding="utf-8"))
+        self.assertNotIn(".replace(/20/g", (WEB / "js/ext/advisors/views/economy.js").read_text(encoding="utf-8"))
+        self.assertEqual(nation["nation"]["gdp_per_capita_official"], 99_665)
+        self.assertEqual(cities["440100"]["gdp_per_capita_official"], 168_279)
+        self.assertEqual(cities["650500"]["gdp_per_capita_official"], 172_160)
+        self.assertTrue(cities["653200"].get("gdp_note"))
+        self.assertEqual(cities["450100"]["income_year"], 2024)
+        self.assertEqual(cities["460100"]["income_year"], 2024)
+        self.assertEqual(nation["nation"]["income_year"], 2024)
+        self.assertEqual(nation["nation"]["home_year"], 2024)
+        lenses_by_id = {l["id"]: l for l in self.data["lenses"]["lenses"]}
+        self.assertNotIn("2021", lenses_by_id["income"]["note"])
+        self.assertNotIn("2021", lenses_by_id["poverty"]["note"])
+        # B4: Auditable HMT GDP FX conversions reproduce exact CNY totals
+        fx = {r["area_code"]: r for r in nation["fx_conversions"]}
+        self.assertEqual(round(fx["810000"]["local_amount"] * 1e6 / fx["810000"]["rate_value"]), cities["810000"]["gdp"])
+        self.assertEqual(round(fx["820000"]["local_amount"] * 1e6 / fx["820000"]["rate_value"]), cities["820000"]["gdp"])
+        self.assertEqual(round(fx["710000"]["local_amount"] * 1e6 * fx["710000"]["rate_value"]), cities["710000"]["gdp"])
+        # B5–B8: County density bounds, ocean depth disabled, 58 lake hexes / 23 distinct lake names
+        col = {k: i for i, k in enumerate(self.data["counties"]["columns"])}
+        dens = [r[col["density"]] for r in self.data["counties"]["rows"] if r[col["density"]] and r[col["density"]] > 0]
+        self.assertLess(min(dens), 0.1)
+        self.assertGreater(max(dens), 100_000)
+        self.assertNotIn("米深", (WEB / "js/ui/tooltip.js").read_text(encoding="utf-8"))
+        lakes = self.data["world"]["lake_names"]
+        self.assertEqual((len(lakes), len(set(lakes.values()))), (58, 23))
+        # C1–C4: native_abroad missing (no structural zeros), Chinese area/density units, fullwidth parens, Huaibei precision
+        cg_csv = ROOT / "data/raw_cn/census7/citizen_groups.csv"
+        if cg_csv.is_file():
+            with cg_csv.open(encoding="utf-8-sig") as f:
+                bad_zeros = [r for r in _csv.DictReader(f) if r["group_key"] == "native_abroad" and r["count"] == "0"]
+            self.assertEqual(bad_zeros, [])
+        for f in self.data["counties"]["fields"]:
+            self.assertNotIn("km²", f.get("unit") or "")
+        for l in self.data["lenses"]["lenses"]:
+            self.assertNotIn("km²", l.get("unit") or "")
+        self.assertNotIn("指标（${list.length})", (WEB / "js/ext/advisors/views/explorer.js").read_text(encoding="utf-8"))
+        self.assertEqual(cities["340600"]["gdp"], 141_915_000_000)
+        dated = 0
+        for src in self.data["sources"]:
+            for entry in src["files"]:
+                self.assertTrue(entry.get("url"))
+                if entry.get("retrieved") is not None:
+                    self.assertRegex(entry["retrieved"], r"^\d{4}-\d{2}-\d{2}$")
+                    dated += 1
+        self.assertEqual(dated, 4)
+
     def test_catalog_cross_references_and_files(self):
         entries = self.data["sources"]
         catalog = {item["id"]: item for item in entries}

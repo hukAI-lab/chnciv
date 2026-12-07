@@ -16,8 +16,8 @@ export function mount(ctx) {
   const { states, metros, counties } = data.levels;
 
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: "人均可支配收入", value: dollars(n.median_income), sub: "元/人·年" },
-    { label: "住宅均价", value: money(n.home_value), sub: `元/平方米` },
+    { label: `人均可支配收入（${n.income_year || 2024}）`, value: dollars(n.median_income), sub: "元/人·年 · 2024 统计公报" },
+    { label: `住宅均价（${n.home_year || 2024}）`, value: `${dollars(n.home_value)} 元/平方米`, sub: "2024 文化民生表" },
     { label: "失业率", value: pct(n.unemployment), sub: data.vintage },
   ]));
 
@@ -155,7 +155,7 @@ export function mount(ctx) {
   drawU();
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["cn_economy", "cn_culture", "cn_census"], [
-    `地区收入和住宅均价采用可用的市级或省级数据。县级资料口径见 ${esc(data.countyVintage)}。`,
+    `人均可支配收入为 2024 年各地统计公报与年鉴（cn_economy），住宅均价为 2024 年文化与民生扩展数据（cn_culture）。县级资料口径见 ${esc(data.countyVintage)}。`,
     "住宅均价以元/平方米计。",
     "租金和失业数据按实际覆盖范围展示。",
     "城乡收入比采用同一统计地区、同一原表记录的两项收入。",

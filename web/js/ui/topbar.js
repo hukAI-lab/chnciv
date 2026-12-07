@@ -7,7 +7,13 @@ export function renderTopbar(nation) {
   const items = statDefs(nation).map((d) => {
     const ic = d.yield ? glyph(d.yield, 17) : icon(d.iconId, d.emoji, { size: 17 });
     const value = fmtStat(d, d.value);
-    const scope = d.key === "population" || d.key === "gold" ? "（国家统计局大陆 2024 年口径；分省与分城含港澳台）" : "";
+    const popYr = nation.nation?.population_year ?? nation.year;
+    const gdpYr = nation.nation?.gdp_year ?? nation.year;
+    const scope = d.key === "population"
+      ? `（国家统计局大陆 ${popYr || ""} 年末常住人口口径；分省与分城含港澳台）`
+      : d.key === "gold"
+        ? `（国家统计局大陆 ${gdpYr || ""} 年口径；分省与分城含港澳台）`
+        : "";
     const tip = `${d.name}: ${d.description}${scope}，点击查看报告。`;
     return `<button type="button" class="yield" data-report="${esc(d.key)}" aria-expanded="false" aria-haspopup="dialog" aria-controls="yield-report"
       title="${esc(tip)}" aria-label="${esc(d.name)}: ${esc(value)}，打开报告">

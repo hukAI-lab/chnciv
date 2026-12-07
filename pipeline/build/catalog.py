@@ -10,6 +10,13 @@ REQUIRES = [s.id for s in SOURCES]
 PRODUCES = ["sources.json"]
 RUN_LAST = True
 
+FILE_PROVENANCE = {
+    "econ/areas.csv": ("https://www.stats.gov.cn/sj/zxfb/202602/t20260228_1962662.html", "2026-12-07"),
+    "econ/population_series.csv": ("https://www.stats.gov.cn/sj/zxfb/202602/t20260228_1962662.html", "2026-12-07"),
+    "econ/hmt_gdp_fx.csv": ("https://www.censtatd.gov.hk/en/web_table.html?id=340-46001", "2026-12-07"),
+    "census7/citizen_groups.csv": ("https://www.stats.gov.cn/sj/pcsj/rkpc/7rp/zk/indexch.htm", "2026-12-07"),
+}
+
 
 def build() -> None:
     out = []
@@ -20,7 +27,8 @@ def build() -> None:
             path = RAW_CN / name
             with path.open("rb") as f:
                 digest = file_digest(f, "sha256").hexdigest()
-            files.append({"file": "data/raw_cn/" + name, "url": source.info.homepage,
-                          "retrieved": None, "sha256": digest, "bytes": path.stat().st_size})
+            url, retrieved = FILE_PROVENANCE.get(name, (source.info.homepage, None))
+            files.append({"file": "data/raw_cn/" + name, "url": url,
+                          "retrieved": retrieved, "sha256": digest, "bytes": path.stat().st_size})
         out.append({**source.info.to_dict(), "vintage": payload["vintage"], "files": files})
     write_web("sources.json", out)

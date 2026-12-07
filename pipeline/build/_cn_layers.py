@@ -69,7 +69,7 @@ class Locator:
             state = self.abbr_of.get(city_id[:2], state)
         return geoid, cbsa, state
 
-    def place(self, lon, lat, rings=2, *, city_id=None, offshore_no_cbsa=False):
+    def place(self, lon, lat, rings=2, *, city_id=None, offshore_no_cbsa=False, offshore_no_admin=False):
         if lon is None or lat is None:
             return None
         x, y = self.proj(lon, lat)
@@ -94,13 +94,22 @@ class Locator:
             if cell < 0:
                 return None
         geoid, cbsa, state = self._resolve_admin(lon, lat, cell, city_id=city_id)
-        if offshore_no_cbsa and offshore:
+        if offshore and (offshore_no_cbsa or offshore_no_admin):
             cbsa = None
-        return {"x": round(x, 1), "y": round(y, 1), "cell": cell, "county": geoid,
-                "cbsa": cbsa, "state": state}
+        if offshore and offshore_no_admin:
+            state = None
+            geoid = None
+        out = {"x": round(x, 1), "y": round(y, 1), "cell": cell, "county": geoid,
+               "cbsa": cbsa, "state": state}
+        if offshore:
+            out["offshore"] = True
+            out["raw_lon"] = round(lon, 4)
+            out["raw_lat"] = round(lat, 4)
+        return out
 
-    def required_site(self, row, rings=2, *, city_id=None, offshore_no_cbsa=False):
-        at = self.place(row["lon"], row["lat"], rings, city_id=city_id, offshore_no_cbsa=offshore_no_cbsa)
+    def required_site(self, row, rings=2, *, city_id=None, offshore_no_cbsa=False, offshore_no_admin=False):
+        at = self.place(row["lon"], row["lat"], rings, city_id=city_id,
+                        offshore_no_cbsa=offshore_no_cbsa, offshore_no_admin=offshore_no_admin)
         if at is None:
             raise ValueError(f"No eligible domestic land cell for {row['id']}")
         return at

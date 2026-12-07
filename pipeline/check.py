@@ -371,6 +371,8 @@ def _check_city_ranks(r: Report, cities: list, keys: list) -> None:
     """ranks: exactly `keys`; per key the non-null ranks are a permutation of 1..N, null exactly where the value is."""
     def value(c, k):
         if k == "gdp_per_capita":
+            if is_num(c.get("gdp_per_capita_official")):
+                return c["gdp_per_capita_official"]
             return c["gdp"] / c["population"] if is_num(c.get("gdp")) and is_num(c.get("population")) and c["population"] else None
         return c.get(k) if k in CITY_RANK_BASE else (c.get("yields") or {}).get(k)
 
@@ -603,11 +605,26 @@ def _check_resource_summary(r: Report, summary, types: dict, items: list) -> Non
     expect_s: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
     for it in items:
         v = it.get("value")
-        for row in [expect_n[it.get("type")]] + ([expect_s[it["state"]][it.get("type")]] if it.get("state") else []):
-            row[0] += 1
+        t = it.get("type")
+        row_n = expect_n[t]
+        row_n[0] += 1
+        if is_num(v):
+            row_n[1] += v
+            row_n[2] += 1
+        shares = it.get("state_shares")
+        if isinstance(shares, dict) and shares:
+            for st_abbr, sv in shares.items():
+                row_s = expect_s[st_abbr][t]
+                row_s[0] += 1
+                if is_num(sv):
+                    row_s[1] += sv
+                    row_s[2] += 1
+        elif it.get("state"):
+            row_s = expect_s[it["state"]][t]
+            row_s[0] += 1
             if is_num(v):
-                row[1] += v
-                row[2] += 1
+                row_s[1] += v
+                row_s[2] += 1
 
     def same(what, got, want, t):
         if not (isinstance(got, dict) and {"count", "value", "unit"} <= got.keys()):

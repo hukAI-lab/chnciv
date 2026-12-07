@@ -29,7 +29,7 @@ export function fmtValue(format, v, unit) {
     case "ratio": return `×${v.toFixed(1)}`;
     case "minutes": return `${v.toFixed(1)} 分钟`;
     case "years": return `${v.toFixed(1)} 岁`;
-    case "km2": return `${int(v)} km²`;
+    case "km2": return `${int(v)} 平方公里`;
     case "mw": return mw(v);
     case "float": return Math.abs(v) >= 100 ? int(v) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
     default:
@@ -47,7 +47,7 @@ export function fmtCell(format, v, unit) {
     case "int": case "count": return a >= 1e4 ? count3(v) : int(v);
     case "cny": case "usd": return a >= 1e4 ? money(v) : dollars(v);
     case "money": return money(v);
-    case "km2": return a >= 1e5 ? `${count3(v)} km²` : `${int(v)} km²`;
+    case "km2": return a >= 1e5 ? `${count3(v)} 平方公里` : `${int(v)} 平方公里`;
     case "float": return a >= 1e4 ? count3(v) : fmtValue(format, v, unit);
     default: return fmtValue(format, v, unit);
   }

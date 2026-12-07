@@ -65,19 +65,21 @@ export function buildData(app) {
 
   // --- fields ---------------------------------------------------------------------------------------------------
   const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "经济", derived: !!o.derived });
-  const econFields = (src) => [
-    F("population", "人口", "int", { unit: "人", source: src, group: "人口", description: `常住人口（${vintage}）。`, lens: "density" }),
-    F("growth", "复合年均增长", "signed", { unit: "人口复合年均增长", higher_is: "neutral", source: "cn_economy", group: "人口", description: `根据各地区两期常住人口计算的复合年均增长率。` }),
-    F("gdp", "GDP", "money", { unit: "元/年", source: "cn_economy", description: `${nation.gdp_vintage || "公开统计，人民币当年价"}。` }),
-    F("gdp_pc", "人均 GDP", "usd", { unit: "元/人", higher_is: "good", source: "cn_economy", description: "地区生产总值 ÷ 常住人口。两项统计年份可能不同。" }),
-    F("median_income", "人均可支配收入", "usd", { unit: "人均可支配收入", higher_is: "good", source: src, group: "民生与住房", description: `全体居民人均可支配收入。`, lens: "income" }),
-    F("median_rent", "月租金", "usd", { unit: "月租金中位数", source: src, group: "民生与住房", description: `每月租金中位数。` }),
-    F("home_value", "住宅均价", "usd", { unit: "住宅均价", source: src, group: "民生与住房", description: `住宅均价（元/平方米）。`, lens: "home" }),
-    F("affordability", "每平方米房价收入比", "ratio", { unit: "倍/平方米", higher_is: "bad", group: "民生与住房", description: "每平方米住宅均价 ÷ 年人均可支配收入。", derived: true }),
-    F("rent_burden", "租金收入比", "pct", { unit: "月租金中位数 × 12 ÷ 年收入", higher_is: "bad", source: src, group: "民生与住房", description: "月租金中位数 × 12 ÷ 年收入。" }),
-    F("unemployment", "失业率", "pct", { unit: "失业人数 ÷ 劳动力人口", higher_is: "bad", source: src, group: "民生与住房", description: `失业人数占劳动力人口的比例。` }),
-    F("employed", "就业人数", "int", { unit: "就业居民", source: src, description: `按居住地统计就业居民（${vintage}）。` }),
-    ...(nation.yields || []).filter((y) => y.key !== "gold").map((y) => F(`y_${y.key}`, `${y.label}就业人数`, "int", { unit: "人", source: src, group: "产出", description: y.description })),
+  const econFields = () => [
+    F("population", "人口", "int", { unit: "人", source: "cn_economy", group: "人口", description: "各地年末常住人口（34 省与 325 城为 2025 年；其余 14 城按 2024 或 2020 回退，香港为修订总人口、台湾为户籍登记人口、澳门为期末总人口）。", lens: "density" }),
+    F("population_year", "人口年份", "text", { unit: "年", source: "cn_economy", group: "人口", description: "当前人口数值对应的统计年份（2025 / 2024 / 2020）。" }),
+    F("growth", "复合年均增长", "signed", { unit: "人口复合年均增长", higher_is: "neutral", source: "cn_economy", group: "人口", description: "根据各地区连续口径两期常住人口计算的复合年均增长率（全国与 34 省 2020–2025，未披露 2025 城按 2020–2024 或 2010–2020）。" }),
+    F("gdp", "GDP", "money", { unit: "元/年", source: "cn_economy", description: `${nation.gdp_vintage || "公开统计，人民币当年价"}。港澳台按公开官方本币与官方汇率折算。` }),
+    F("gdp_pc", "人均 GDP", "usd", { unit: "元/人", higher_is: "good", source: "cn_economy", description: "有官方同年公报值者优先采用公报值，其余按 GDP ÷ 期末人口估算（部分未披露 2025 人口城市为跨年估算）。" }),
+    F("gdp_pc_basis", "人均 GDP 口径", "text", { source: "cn_economy", group: "经济", description: "标注人均 GDP 为官方公报值、同年年末估算或跨年估算。" }),
+    F("median_income", "人均可支配收入（2024）", "usd", { unit: "元/人·年", higher_is: "good", source: "cn_economy", group: "民生与住房", description: "2024 年全体居民人均可支配收入（来自 2024 年各地统计公报与统计年鉴）。", lens: "income" }),
+    F("median_rent", "月租金", "usd", { unit: "月租金中位数", source: "cn_economy", group: "民生与住房", description: "每月租金中位数（当前数据缺测留空）。" }),
+    F("home_value", "住宅均价（2024）", "usd", { unit: "元/平方米", source: "cn_culture", group: "民生与住房", description: "2024 年住宅成交/挂牌均价（元/平方米，来自文化与民生扩展数据）。", lens: "home" }),
+    F("affordability", "每平方米房价收入比", "ratio", { unit: "倍/平方米", higher_is: "bad", source: "cn_culture", group: "民生与住房", description: "2024 年每平方米住宅均价 ÷ 2024 年人均可支配收入。", derived: true }),
+    F("rent_burden", "租金收入比", "pct", { unit: "月租金中位数 × 12 ÷ 年收入", higher_is: "bad", source: "cn_economy", group: "民生与住房", description: "月租金中位数 × 12 ÷ 年收入。" }),
+    F("unemployment", "失业率", "pct", { unit: "失业人数 ÷ 劳动力人口", higher_is: "bad", source: "cn_economy", group: "民生与住房", description: "公开统计城镇调查失业率（缺测留空）。" }),
+    F("employed", "就业人数（七普）", "int", { unit: "就业居民", source: "cn_economy", description: "按居住地统计的就业居民（中国大陆为 2020 七普，港澳台为 2024 年统计）。" }),
+    ...(nation.yields || []).filter((y) => y.key !== "gold").map((y) => F(`y_${y.key}`, `${y.label}就业人数`, "int", { unit: "人", source: "cn_economy", group: "产出", description: y.description })),
   ];
   const rollupFields = () => counties ? [...ROLLUP.map((k) => {
     const f = counties.fields.find((x) => x.key === k);
@@ -153,11 +155,19 @@ export function buildData(app) {
     return out;
   };
 
+  const gdpPcBasis = (o) => {
+    if (fin(o.gdp_per_capita_official)) return `${o.gdp_year || ""}公报值`;
+    if (o.gdp == null || !o.population) return null;
+    if (o.gdp_year && o.population_year && o.gdp_year !== o.population_year) return `${o.gdp_year}/${o.population_year}估算`;
+    return `${o.gdp_year || ""}估算`;
+  };
   const econValues = (o) => ({
     population: o.population ?? null,
+    population_year: o.population_year != null ? String(o.population_year) : null,
     growth: o.growth ?? null,
     gdp: o.gdp ?? o.yields?.gold ?? null,
-    gdp_pc: ratio(o.gdp ?? o.yields?.gold, o.population),
+    gdp_pc: fin(o.gdp_per_capita_official) ? o.gdp_per_capita_official : ratio(o.gdp ?? o.yields?.gold, o.population),
+    gdp_pc_basis: gdpPcBasis(o),
     median_income: o.median_income ?? null,
     median_rent: o.median_rent ?? null,
     home_value: o.home_value ?? null,
@@ -173,8 +183,14 @@ export function buildData(app) {
   const typeById = new Map((resources?.types || []).map((t) => [t.id, t]));
   const mwByMetro = new Map();
   items.forEach((it) => {
-    if (typeById.get(it.type)?.unit !== "MW" || !fin(it.value) || !it.cbsa) return;
-    mwByMetro.set(it.cbsa, (mwByMetro.get(it.cbsa) || 0) + it.value);
+    if (typeById.get(it.type)?.unit !== "MW" || !fin(it.value)) return;
+    if (it.cbsa_shares) {
+      for (const [cid, share] of Object.entries(it.cbsa_shares)) {
+        if (fin(share)) mwByMetro.set(cid, (mwByMetro.get(cid) || 0) + share);
+      }
+    } else if (it.cbsa) {
+      mwByMetro.set(it.cbsa, (mwByMetro.get(it.cbsa) || 0) + it.value);
+    }
   });
 
   // --- states ---------------------------------------------------------------------------------------------------
@@ -191,7 +207,7 @@ export function buildData(app) {
   const states_ = makeLevel({
     id: "states", label: "省级行政区", noun: "state",
     rows: stateRows,
-    fields: [F("name", "省级行政区", "text", { group: "名称" }), ...econFields("cn_census"), ...rollupFields(), F("land_km2", "陆地面积", "km2", { unit: "km²", source: "cn_census", group: "地表", derived: true }), ...landFields, energyField],
+    fields: [F("name", "省级行政区", "text", { group: "名称" }), ...econFields(), ...rollupFields(), F("land_km2", "陆地面积", "km2", { unit: "平方公里", source: "cn_census", group: "地表", derived: true }), ...landFields, energyField],
     highlight: (rows) => ({ states: new Set(rows.map((r) => r.ref)) }),
     rowAtCell: (cell, byKey) => (owner[cell] >= 0 ? stateRows[owner[cell]] || null : null),
     focus: (row) => app.selectState(row.ref, { fly: true }),
@@ -210,7 +226,7 @@ export function buildData(app) {
   const metros = makeLevel({
     id: "metros", label: "城市", noun: "metro",
     rows: metroRows,
-    fields: [F("name", "城市", "text", { group: "名称" }), F("states", "省级行政区", "text", { group: "名称" }), F("kind", "类型", "text", { group: "名称", description: "中国城市或地区统计单元。" }), ...econFields("cn_census"), ...rollupFields(), F("land_km2", "陆地面积", "km2", { unit: "km²", source: "cn_census", group: "地表", derived: true }), energyField],
+    fields: [F("name", "城市", "text", { group: "名称" }), F("states", "省级行政区", "text", { group: "名称" }), F("kind", "类型", "text", { group: "名称", description: "中国城市或地区统计单元。" }), ...econFields(), ...rollupFields(), F("land_km2", "陆地面积", "km2", { unit: "平方公里", source: "cn_census", group: "地表", derived: true }), energyField],
     highlight: (rows, o = {}) => {
       const cells = new Set();
       for (const r of rows) for (const c of r.ref.footprint || [r.ref.cell]) cells.add(c);

@@ -48,7 +48,15 @@ export function mount(ctx) {
     const fast = topBy(lv.rows, (r) => r.v.growth, { n: 8, min });
     const slow = topBy(lv.rows, (r) => r.v.growth, { n: 8, min, asc: true });
     const max = Math.max(...[...fast, ...slow].map((x) => Math.abs(x.v)));
-    const mk = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: gLevel === "metros" ? x.r.sub : "", value: x.v, text: signedPct(x.v), tone: x.v >= 0 ? "good" : "bad", row: x.r }));
+    const spanOf = (r) => {
+      const o = gLevel === "metros" ? r.ref : app.data.states?.[r.ref];
+      return Array.isArray(o?.growth_years) && o.growth_years.length === 2 ? `${o.growth_years[0]}–${o.growth_years[1]}` : "";
+    };
+    const mk = (list) => list.map((x) => {
+      const sp = spanOf(x.r);
+      const sub = [gLevel === "metros" ? x.r.sub : "", sp].filter(Boolean).join(" · ");
+      return { key: x.r.key, label: x.r.name, sub, value: x.v, text: signedPct(x.v), tone: x.v >= 0 ? "good" : "bad", row: x.r };
+    });
     const opts = {
       diverging: true, max,
       onHover: (r) => link.hover(r ? rowsHighlight(lv, [r.row]) : null),
@@ -92,7 +100,10 @@ export function mount(ctx) {
   function drawHist() {
     histHost.innerHTML = "";
     const vals = counties.rows.map((r) => ({ key: r.key, v: r.v.density, w: r.v.population }));
-    const dom = [0.3, 30000];
+    const pos = vals.map((d) => d.v).filter((v) => fin(v) && v > 0);
+    const minObs = pos.length ? Math.min(...pos) : 0.08;
+    const maxObs = pos.length ? Math.max(...pos) : 120000;
+    const dom = [Math.min(0.08, minObs * 0.9), Math.max(120000, maxObs * 1.1)];
     hist = histogram(histHost, {
       values: vals, log: true, bins: 30, domain: dom, weighted, height: 130,
       fmt: (v) => fmtShort("float", v), unitLabel: "县级行政区", weightFmt: (w) => `${count3(w)} 人`,
@@ -127,7 +138,7 @@ export function mount(ctx) {
     x: { label: "年龄中位数", fmt: (v) => String(+v.toFixed(0)) },
     y: { label: "外来人口", fmt: (v) => fmtShort("pct", v) },
     size: { label: "人口", fmt: count3, max: 14, min: 1.4 },
-    color: (c) => dColor(c), colorLabel: "人口密度", colorFmt: (v) => `${fmtValue("float", v)} /km²`,
+    color: (c) => dColor(c), colorLabel: "人口密度", colorFmt: (v) => `${fmtValue("float", v)} 人/平方公里`,
     labels: big,
     refX: fin(medianOf(counties.rows, "median_age")) ? [{ v: medianOf(counties.rows, "median_age"), label: "县级中位数" }] : [],
     onHover: (p) => link.hover(p ? rowsHighlight(counties, [p.row]) : null),
@@ -142,10 +153,27 @@ export function mount(ctx) {
   const selInfo = document.createElement("div");
   selInfo.className = "adv-brushinfo";
   aBody.appendChild(selInfo);
+  const HMT_SUBS = new Set(["台", "港", "澳"]);
+  const natCensus2020 = data.nation?.census_pop_2020 ?? data.nation?.pop_by_year?.["2020"] ?? null;
   function selSummary(sel) {
+    const ml = sel.filter((r) => !HMT_SUBS.has(r.sub));
+    const hmt = sel.filter((r) => HMT_SUBS.has(r.sub));
     const pop = sel.reduce((a, r) => a + (r.v.population || 0), 0);
+    const mlPop = ml.reduce((a, r) => a + (r.v.population || 0), 0);
     const top = [...sel].sort((a, b) => (b.v.population || 0) - (a.v.population || 0)).slice(0, 5);
-    return `<b>${int(sel.length)}</b> 个县级行政区 · ${count3(pop)} 人 (${pct(pop / n.population)} 占全国)<br><span class="sub">人口最多： ${top.map((r) => `${esc(r.name)}, ${esc(r.sub)}`).join(" · ")}</span> ${frameBtn()}<button type="button" class="adv-mini" data-clear>清除</button>`;
+    let shareText = "";
+    if (!ml.length) {
+      shareText = "（仅港澳台县级单元，不计入 2020 七普大陆人口分母）";
+    } else if (!hmt.length) {
+      shareText = natCensus2020
+        ? `（分子：已选 ${int(ml.length)} 个大陆县 2020 七普人口 ${count3(mlPop)}；分母：2020 七普同时点大陆人口 ${count3(natCensus2020)}，占 ${pct(mlPop / natCensus2020)}）`
+        : "";
+    } else {
+      shareText = natCensus2020
+        ? `（其中大陆 ${int(ml.length)} 县 2020 七普人口 ${count3(mlPop)} ÷ 2020 七普大陆人口 ${count3(natCensus2020)} = ${pct(mlPop / natCensus2020)}；港澳台 ${int(hmt.length)} 单元不计入大陆分母）`
+        : `（含大陆 ${int(ml.length)} 县与港澳台 ${int(hmt.length)} 单元，年份与地域口径不同）`;
+    }
+    return `<b>${int(sel.length)}</b> 个县级行政区 · ${count3(pop)} 人${shareText}<br><span class="sub">人口最多： ${top.map((r) => `${esc(r.name)}, ${esc(r.sub)}`).join(" · ")}</span> ${frameBtn()}<button type="button" class="adv-mini" data-clear>清除</button>`;
   }
   selInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) { scatter.setSelected(null); link.base(null); selInfo.innerHTML = ""; } });
 

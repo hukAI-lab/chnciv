@@ -65,8 +65,7 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
   if (wt) {
     const lake = wt === 3 ? (raw.lake_names?.[i] || raw.lake_names?.[String(i)] || "") : "";
     const label = lake ? `${nameOf(w.tables.water, wt) || "湖泊"} · ${lake}` : (nameOf(w.tables.water, wt) || "水域");
-    const depth = wt !== 3 && raw.elev[i] != null && raw.elev[i] < 0 ? ` <span class="muted">· ${int(-raw.elev[i])} 米深</span>` : "";
-    lines.push(`<b>${esc(label)}</b>${depth}`);
+    lines.push(`<b>${esc(label)}</b>`);
   } else {
     const cover = w.cover[i] > 0 ? nameOf(w.tables.cover, w.cover[i]) : null;
     const relief = w.relief[i] != null ? nameOf(w.tables.relief, w.relief[i]) : null;

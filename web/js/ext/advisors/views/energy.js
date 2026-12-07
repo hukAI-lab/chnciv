@@ -114,15 +114,28 @@ export function mount(ctx) {
   // --- top 处 ------------------------------------------------------------------------------------------------
   const tBody = section(el, { title: "地点", note: "列出符合筛选条件的资源点。悬停查看地图位置，点击可定位。" });
   const sizeSort = (r) => (isMW(r.type) && fin(r.value) ? r.value : null);
+  const itemStateLabel = (r) => (r.state_shares ? Object.keys(r.state_shares).join("/") : r.state ? r.state : r.offshore ? "离岸" : "–");
+  const itemMatchesState = (it, abbr) => it.state === abbr || !!(it.state_shares && Object.prototype.hasOwnProperty.call(it.state_shares, abbr));
   const table = createTable(tBody, {
     caption: "入图资源点",
     search: "搜索地点、省级行政区或运营单位",
-    searchText: (r) => `${r.name} ${r.state || ""} ${r.detail || ""} ${typeById.get(r.type)?.name || ""}`,
+    searchText: (r) => `${r.name} ${itemStateLabel(r)} ${r.detail || ""} ${typeById.get(r.type)?.name || ""}`,
     rank: true,
     columns: [
       { key: "name", label: "地点", align: "l", width: "minmax(0,1.7fr)", value: (r) => r.name, html: (r) => `<span class="ic">${glyph(typeById.get(r.type), 13)}</span>${esc(r.name)}` },
       { key: "type", label: "类型", align: "l", width: "minmax(0,1fr)", value: (r) => typeById.get(r.type)?.name, text: (r) => typeById.get(r.type)?.name.replace(/ \(shale play\)/, "") || r.type },
-      { key: "state", label: "省级行政区", align: "l", width: "46px", value: (r) => r.state, text: (r) => r.state || "–" },
+      {
+        key: "state", label: "省级行政区", align: "l", width: "54px",
+        value: (r) => itemStateLabel(r),
+        text: (r) => itemStateLabel(r),
+        tip: (r) => (r.state_shares
+          ? `跨省合并绘制，按原始点归属统计：${Object.entries(r.state_shares).map(([k, v]) => `${k} ${mw(v)}`).join("，")}`
+          : !r.state && r.offshore
+            ? "离岸油气田（绘图附着至最近陆地格，不计入省级行政区统计）"
+            : r.state && r.offshore
+              ? `海上/边界电力设施（绘图附着至最近陆地格，按原坐标归入${r.state}统计）`
+              : (r.state || "")),
+      },
       { key: "value", label: "规模", width: "minmax(0,.95fr)", value: sizeSort, text: (r) => sizeText(r), title: "按装机容量排序（兆瓦）" },
     ],
     rows: [],
@@ -140,7 +153,7 @@ export function mount(ctx) {
     if (t?.unit === "MW") return mw(r.value);
     if (t?.unit === "employees") return `${int(r.value)} 人`;
     if (/tons/.test(t?.unit || "")) return `${count3(r.value)} 吨/年`;
-    if (/km/.test(t?.unit || "")) return `${count3(r.value)} km²`;
+    if (/km|平方公里/.test(t?.unit || "")) return `${count3(r.value)} 平方公里`;
     return fmtValue("float", r.value);
   }
   function flyTo(r) {
@@ -159,7 +172,7 @@ export function mount(ctx) {
     onHover: (x) => {
       if (!x) return link.hover(null);
       const sIdx = x.row.idx;
-      const set = x.part ? new Set(items.filter((it) => it.state === x.row.key && it.type === x.part).map((it) => it.idx)) : undefined;
+      const set = x.part ? new Set(items.filter((it) => itemMatchesState(it, x.row.key) && it.type === x.part).map((it) => it.idx)) : undefined;
       link.hover({ states: new Set([sIdx]), resources: set, dimOthers: true, label: x.part ? `${x.row.label}: ${typeById.get(x.part)?.name || x.part}` : x.row.label });
     },
     onClick: (x) => setState(st.state === x.row.key ? null : x.row.key, true),
@@ -173,17 +186,17 @@ export function mount(ctx) {
     const ty = typeById.get(t);
     const s = nat[t] || {};
     const src = data.source(ty.source);
-    const total = fin(s.value) ? (ty.unit === "MW" ? mw(s.value) : `${count3(s.value)} ${ty.unit}`) : ty.unit === "km² play area" ? "面积不可累加" : "";
+    const total = fin(s.value) ? (ty.unit === "MW" ? mw(s.value) : `${count3(s.value)} ${ty.unit}`) : (ty.unit === "平方公里" || ty.unit === "km² play area") ? "面积不可累加" : "";
     return `<div class="adv-explain" style="--cc:${esc(ty.color)}"><span class="ic">${glyph(ty, 22)}</span><div>
       <b>${esc(ty.name)}</b> <span class="sub">${int(s.count || 0)} 处入图${total ? ` · ${esc(total)}` : ""} · 单位 ${esc(ty.unit)}</span>
       <p>${esc(ty.description)}</p><span class="src">来源： ${esc(src ? `${src.title} (${src.vintage || src.publisher})` : ty.source)}</span></div></div>`;
   }).join("")}`).join("");
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["cn_energy", "cn_energy", "cn_energy", "cn_energy"], [
-    "装机合计为达到各类收录门槛的设施之和。",
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["cn_energy"], [
+    "装机合计为达到各类收录门槛的设施之和，省级汇总按原始点行政归属统计（同格跨省合绘点按各省实装分摊），全国总量守恒。",
     "装机容量以兆瓦计，年发电量另有统计口径。",
     "矿区和油气田采用资源名录中的规模指标，缺测留空。",
-    "资源点按名录所属地区汇总。部分边缘点绘至最近的国内陆地格。",
+    "离岸油气田在地图上附着至最近陆地格以便定位，统计上标为离岸，不计入任何省市行政归属。",
   ]));
 
   // --- map ------------------------------------------------------------------------------------------------------
@@ -191,14 +204,19 @@ export function mount(ctx) {
     rMax: 24,
     tip: (b) => {
       const it = b.it, t = typeById.get(it.type);
-      return `<b>${esc(it.name)}</b><br>${esc(t.name)} · <b>${esc(mw(it.value))}</b>${it.state ? ` · ${esc(it.state)}` : ""}${it.detail ? `<br><span class="sub">${esc(it.detail)}</span>` : ""}`;
+      const stLbl = it.state_shares
+        ? Object.entries(it.state_shares).map(([k, v]) => `${k} ${mw(v)}`).join(" / ")
+        : it.state
+          ? (it.offshore ? `${it.state}（海上/边界）` : it.state)
+          : it.offshore ? "离岸" : "";
+      return `<b>${esc(it.name)}</b><br>${esc(t.name)} · <b>${esc(mw(it.value))}</b>${stLbl ? ` · ${esc(stLbl)}` : ""}${it.detail ? `<br><span class="sub">${esc(it.detail)}</span>` : ""}`;
     },
     onHover: (b) => table.setHot(b ? b.key : null),
     onClick: (b) => { table.setHot(b.key); flyTo(b.it); },
   });
 
   function visible() {
-    return items.filter((it) => st.on.has(it.type) && (!st.min || (isMW(it.type) && fin(it.value) && it.value >= st.min)) && (!st.state || it.state === st.state));
+    return items.filter((it) => st.on.has(it.type) && (!st.min || (isMW(it.type) && fin(it.value) && it.value >= st.min)) && (!st.state || itemMatchesState(it, st.state)));
   }
 
   function setState(abbr, fly = false) {

@@ -13,7 +13,7 @@ PRODUCES = ["resources.json"]
 PLANT_MIN = {"hydro": 250, "coal_plant": 1000, "gas_plant": 800, "pumped_storage": 1000}
 CLUSTER_MIN = {"wind": 500, "solar": 500, "battery": 200, "geothermal": 10}
 NOT_ADDITIVE = {"oil", "gas"}
-SUMMARY_NOTE = "仅汇总入图点位。装机按图示站点与格网合计；油气田面积不累加。"
+SUMMARY_NOTE = "仅汇总入图点位。跨省合并点按原始坐标分省计入装机；离岸油气田绘图吸附至最近陆格，统计归属仅计入全国、不计入省市；油气田面积不累加。"
 
 TYPE_STYLE = [
     ('nuclear', '核电站', 'energy', '☢️', '#e8d44d'),
@@ -70,12 +70,37 @@ def resource_types(minerals):
     return types
 
 
-def _item(group, value):
+def _item(group, value, *, additive=True):
     lead, at, _ = max(group, key=lambda entry: (entry[2] is not None, entry[2] or 0))
     names = [row["name"] for row, _, _ in group]
-    return {"type": lead["type"], "name": lead["name"], "value": value, "year": lead["year"],
-            "source_ids": [row["id"] for row, _, _ in group], "detail": "、".join(names),
-            **{k: at[k] for k in ("cell", "x", "y", "state", "cbsa")}}
+    out = {"type": lead["type"], "name": lead["name"], "value": value, "year": lead["year"],
+           "source_ids": [row["id"] for row, _, _ in group], "detail": "、".join(names),
+           **{k: at[k] for k in ("cell", "x", "y", "state", "cbsa")}}
+    if at.get("offshore"):
+        out["offshore"] = True
+        out["raw_lon"] = at["raw_lon"]
+        out["raw_lat"] = at["raw_lat"]
+    if additive:
+        by_state = defaultdict(float)
+        by_cbsa = defaultdict(float)
+        for _, member_at, member_val in group:
+            if member_val is None:
+                continue
+            if member_at.get("state"):
+                by_state[member_at["state"]] += member_val
+            if member_at.get("cbsa"):
+                by_cbsa[member_at["cbsa"]] += member_val
+        if len(by_state) > 1:
+            out["state_shares"] = {
+                st: round(val, 6) for st, val in sorted(by_state.items(), key=lambda kv: (-kv[1], kv[0]))
+            }
+            out["state"] = max(by_state.items(), key=lambda kv: (kv[1], kv[0]))[0]
+        if len(by_cbsa) > 1 or (by_cbsa and value and sum(by_cbsa.values()) < value - 1e-3):
+            out["cbsa_shares"] = {
+                cid: round(val, 6) for cid, val in sorted(by_cbsa.items(), key=lambda kv: (-kv[1], kv[0]))
+            }
+            out["cbsa"] = max(by_cbsa.items(), key=lambda kv: (kv[1], kv[0]))[0]
+    return out
 
 
 def _value(group, *, additive=True):
@@ -96,11 +121,11 @@ def power_plants(loc, rows):
             if at is not None:
                 groups[kind, at["cell"]].append((row, at, mw))
         else:
-            items.append(_item([(row, loc.required_site(row), mw)], mw))
+            items.append(_item([(row, loc.required_site(row), mw)], mw, additive=True))
     for (kind, _), group in groups.items():
         value = _value(group)
         if value is not None and value >= CLUSTER_MIN[kind]:
-            items.append(_item(group, value))
+            items.append(_item(group, value, additive=True))
     return items
 
 
@@ -108,9 +133,10 @@ def mineral_items(loc, rows):
     groups = defaultdict(list)
     for row in rows:
         offshore_snap = row["type"] in NOT_ADDITIVE
-        at = loc.required_site(row, rings=None if offshore_snap else 2, offshore_no_cbsa=offshore_snap)
+        at = loc.required_site(row, rings=None if offshore_snap else 2, offshore_no_admin=offshore_snap)
         groups[row["type"], at["cell"]].append((row, at, row["value"]))
-    return [_item(group, _value(group, additive=kind not in NOT_ADDITIVE)) for (kind, _), group in groups.items()]
+    return [_item(group, _value(group, additive=kind not in NOT_ADDITIVE), additive=kind not in NOT_ADDITIVE)
+            for (kind, _), group in groups.items()]
 
 
 def _settle(items: list[dict], grid: HexGrid) -> int:
@@ -138,7 +164,11 @@ def summarize(items, types):
     states = defaultdict(lambda: defaultdict(list))
     for row in items:
         national[row["type"]].append(row["value"])
-        states[row["state"]][row["type"]].append(row["value"])
+        if row.get("state_shares"):
+            for st, val in row["state_shares"].items():
+                states[st][row["type"]].append(val)
+        elif row.get("state"):
+            states[row["state"]][row["type"]].append(row["value"])
     return {"note": SUMMARY_NOTE, "national": {k: total(k, v) for k, v in national.items()},
             "states": {st: {k: total(k, v) for k, v in groups.items()} for st, groups in sorted(states.items())}}
 

@@ -47,7 +47,7 @@ export function statDefs(nation) {
   const yields = (nation?.yields || []).map((y) => ({
     key: y.key,
     label: y.label,
-    name: y.key === "gold" ? `${y.label} (GDP)` : y.label,
+    name: y.key === "gold" ? `${y.label}（GDP）` : y.label,
     color: y.color,
     yield: y,
     unit: y.unit,
@@ -136,26 +136,42 @@ export function buildReport(key, { nation, states, cities, lenses, lensVintage }
     rep.lens = { id: lens.id, name: lens.name || lens.id, unit: lens.unit || "", vintage };
   }
 
-  if (key === "population") reportPopulation(rep, n, st, metros);
+  if (key === "population") reportPopulation(rep, nation, n, st, metros);
   else if (key === "unemployment") reportUnemployment(rep, n, st, metros);
   else if (key === "gold") reportGold(rep, nation, n, st, metros);
   else reportJobs(rep, def, nation, n, st, metros);
   return rep;
 }
 
-function reportPopulation(rep, n, st, metros) {
+function reportPopulation(rep, nation, n, st, metros) {
   const yrs = Array.isArray(n.growth_years) && n.growth_years.length === 2 ? n.growth_years : null;
   const since = yrs ? `（${yrs.join("–")}）` : "";
-  if (fin(n.growth)) rep.context.push(`${signedPct(n.growth)}${since} · 常住人口复合年均增长`);
-  const emp = ratio(n.employed, n.population);
-  if (emp != null) rep.context.push(`${compact(n.employed)} 人就业，占常住人口 ${pct(emp)}`);
+  if (fin(n.growth)) rep.context.push(`${signedPct(n.growth)}${since} · 大陆常住人口复合年均增长`);
+  const census2020 = nation.census_pop_2020 ?? nation.pop_by_year?.["2020"];
+  if (fin(n.employed) && fin(census2020) && census2020 > 0) {
+    rep.context.push(`七普（2020）就业 ${compact(n.employed)} 人，占 2020 七普同时点大陆常住人口 ${pct(n.employed / census2020)}（分母 ${int(census2020)}，与 2025 年人口分属两期）`);
+  } else {
+    const emp = ratio(n.employed, n.population);
+    if (emp != null) rep.context.push(`七普（2020）就业 ${compact(n.employed)} 人，跨期占 ${n.population_year || ""} 年人口 ${pct(emp)}`);
+  }
 
   const g = (o) => o.growth;
+  const stateTag = (o) => (Array.isArray(o.states) ? o.states.join("–") : "");
+  const spanOf = (o) => (Array.isArray(o.growth_years) && o.growth_years.length === 2 ? `${o.growth_years[0]}–${o.growth_years[1]}` : "");
+  const popSub = (o) => {
+    const parts = [];
+    const tag = stateTag(o);
+    if (tag) parts.push(tag);
+    if (o.population_year && o.population_year !== nation.year) parts.push(`${o.population_year}年`);
+    else if (o.pop_meta?.definition && o.pop_meta.definition !== "年末常住人口") parts.push(o.pop_meta.definition);
+    return parts.join(" · ");
+  };
+  const growthSub = (o) => [stateTag(o), spanOf(o)].filter(Boolean).join(" · ");
   const row = (x, prefix = "") => ({
-    label: `${prefix}${x.r.name}`, sub: x.r.kind === "city" ? x.r.sub : "", value: x.v, text: signedPct(x.v), tone: x.v >= 0 ? "good" : "bad",
+    label: `${prefix}${x.r.name}`, sub: growthSub(x.r.o), value: x.v, text: signedPct(x.v), tone: x.v >= 0 ? "good" : "bad",
   });
   const groups = [];
-  if (fin(n.growth)) groups.push({ rows: [{ label: "全国", value: n.growth, text: signedPct(n.growth), tone: n.growth >= 0 ? "good" : "bad", strong: true }] });
+  if (fin(n.growth)) groups.push({ rows: [{ label: "全国（大陆）", sub: yrs ? yrs.join("–") : "", value: n.growth, text: signedPct(n.growth), tone: n.growth >= 0 ? "good" : "bad", strong: true }] });
   const extremes = (list, what) => {
     if (list.length < 2) return;
     const k = Math.min(3, Math.floor(list.length / 2));
@@ -165,13 +181,24 @@ function reportPopulation(rep, n, st, metros) {
   };
   extremes(sorted(st, g), "省级行政区");
   extremes(sorted(metros, g, METRO_MIN), `城市（${compact(METRO_MIN)} 人及以上）`);
-  if (groups.length) rep.breakdown = { title: yrs ? `人口复合年均增长 ${yrs[0]}–${yrs[1]}` : "人口复合年均增长", note: rep.scope.note, groups };
+  if (groups.length) {
+    rep.breakdown = {
+      title: yrs ? `人口复合年均增长（全国与省级 ${yrs[0]}–${yrs[1]}，各城按实际区间）` : "人口复合年均增长",
+      note: rep.scope.note,
+      groups,
+    };
+  }
 
   rep.boards.modes = [
-    { id: "abs", label: "人口最多", states: rank(st, (o) => o.population), metros: rank(metros, (o) => o.population) },
     {
-      id: "rel", label: "年均增长最快", hint: `人口复合年均增长。城市榜覆盖 ${compact(METRO_MIN)} 人及以上。`,
-      states: rank(st, g, { fmt: signedPct, exact: (v) => signedPct(v, 2) }), metros: rank(metros, g, { fmt: signedPct, exact: (v) => signedPct(v, 2), min: METRO_MIN }),
+      id: "abs", label: "人口最多",
+      states: rank(st, (o) => o.population, { subOf: popSub }),
+      metros: rank(metros, (o) => o.population, { subOf: popSub }),
+    },
+    {
+      id: "rel", label: "年均增长最快", hint: `人口复合年均增长（各行标明实际起止年；全国与 34 省为 2020–2025，未披露 2025 城按 2020–2024 或 2010–2020）。城市榜覆盖 ${compact(METRO_MIN)} 人及以上。`,
+      states: rank(st, g, { fmt: signedPct, exact: (v) => signedPct(v, 2), subOf: growthSub }),
+      metros: rank(metros, g, { fmt: signedPct, exact: (v) => signedPct(v, 2), min: METRO_MIN, subOf: growthSub }),
     },
   ];
 }
@@ -202,11 +229,15 @@ function reportUnemployment(rep, n, st, metros) {
 
 function reportGold(rep, nation, n, st, metros) {
   const gdp = (o) => o.gdp ?? o.yields?.gold ?? null;
-  const pp = ratio(rep.total, n.population);
-  // GDP and population can come from different years (BEA GDP lags the ACS by a year): say which.
-  const popYear = fin(nation.year) ? nation.year : null;
-  const years = n.gdp_year && popYear && n.gdp_year !== popYear ? `${n.gdp_year} 年 GDP ÷ ${popYear} 年常住人口` : "GDP ÷ 常住人口";
-  if (pp != null) rep.context.push(`人均 ${money(pp)}（${years}）`);
+  const ppEst = ratio(rep.total, n.population);
+  const ppOff = fin(n.gdp_per_capita_official) ? n.gdp_per_capita_official : null;
+  const popYear = fin(n.population_year) ? n.population_year : (fin(nation.year) ? nation.year : null);
+  const years = n.gdp_year && popYear && n.gdp_year !== popYear ? `${n.gdp_year} 年 GDP ÷ ${popYear} 年常住人口估算` : "GDP ÷ 年末常住人口估算";
+  if (ppOff != null) {
+    rep.context.push(`人均 ${dollars(ppOff)}（${n.gdp_year || ""} 年公报值，按年平均人口；按年末人口估算 ${money(ppEst)}）`);
+  } else if (ppEst != null) {
+    rep.context.push(`人均 ${money(ppEst)}（${years}）`);
+  }
   if (n.gdp_year) rep.context.push(`${n.gdp_year} 年人民币当年价`);
 
   const rows = Object.entries(n.gdp_by_industry || {})
@@ -219,12 +250,23 @@ function reportGold(rep, nation, n, st, metros) {
     });
   if (rows.length) rep.breakdown = { title: "分行业 GDP", groups: [{ rows }], collapseAfter: GDP_ROWS };
 
-  const perPerson = (o) => ratio(gdp(o), o.population);
+  const perPerson = (o) => (fin(o.gdp_per_capita_official) ? o.gdp_per_capita_official : ratio(gdp(o), o.population));
+  const stateTag = (o) => (Array.isArray(o.states) ? o.states.join("–") : "");
+  const pcSub = (o) => {
+    const parts = [];
+    const tag = stateTag(o);
+    if (tag) parts.push(tag);
+    if (fin(o.gdp_per_capita_official)) parts.push(`${o.gdp_year || ""}公报值`);
+    else if (o.gdp_year && o.population_year && o.gdp_year !== o.population_year) parts.push(`${o.gdp_year}/${o.population_year}估算`);
+    else parts.push(`${o.gdp_year || ""}估算`);
+    return parts.join(" · ");
+  };
   rep.boards.modes = [
     { id: "abs", label: "GDP 总量", states: rank(st, gdp, { fmt: money, exact: dollars }), metros: rank(metros, gdp, { fmt: money, exact: dollars }) },
     {
-      id: "rel", label: "人均 GDP", hint: `${years}。城市榜覆盖 ${compact(METRO_MIN)} 人及以上。`,
-      states: rank(st, perPerson, { fmt: money, exact: dollars }), metros: rank(metros, perPerson, { fmt: money, exact: dollars, min: METRO_MIN }),
+      id: "rel", label: "人均 GDP", hint: `有官方同年公报值者优先采用并标注“公报值”；其余按 GDP ÷ 期末人口估算，跨年城市逐行标明“GDP年/人口年”。城市榜覆盖 ${compact(METRO_MIN)} 人及以上。`,
+      states: rank(st, perPerson, { fmt: money, exact: dollars, subOf: pcSub }),
+      metros: rank(metros, perPerson, { fmt: money, exact: dollars, min: METRO_MIN, subOf: pcSub }),
     },
   ];
 }
@@ -233,18 +275,19 @@ function reportJobs(rep, def, nation, n, st, metros) {
   const key = def.key;
   const nShare = ratio(rep.total, n.employed);
   if (nShare != null) rep.context.push(`占 ${compact(n.employed)} 名就业居民的 ${pct(nShare)}`);
-  const per1k = ratio(rep.total, n.population);
-  if (per1k != null) rep.context.push(`${Math.round(per1k * 1000)} 人/千名常住人口`);
+  const census2020 = nation.census_pop_2020 ?? nation.pop_by_year?.["2020"];
+  const per1k = ratio(rep.total, fin(census2020) && census2020 > 0 ? census2020 : n.population);
+  if (per1k != null) rep.context.push(`${Math.round(per1k * 1000)} 人/千名常住人口${fin(census2020) ? "（2020 七普同时点）" : ""}`);
 
   const inds = Array.isArray(def.yield?.industries) ? def.yield.industries : [];
   const gdpOf = inds.map((k) => n.gdp_by_industry?.[k]);
   if (inds.length && gdpOf.every(fin) && fin(n.gdp)) {
     const sum = gdpOf.reduce((a, b) => a + b, 0);
-    rep.context.push(`对应行业 GDP 为 ${money(sum)}（${pct(sum / n.gdp)}${n.gdp_year ? `, ${n.gdp_year}` : ""})`);
+    rep.context.push(`对应行业 GDP 为 ${money(sum)}（${pct(sum / n.gdp)}${n.gdp_year ? `，${n.gdp_year}` : ""}）`);
   }
   // Worker counts are ACS (where people live); the GDP figures are BEA (where the work is done): credit both.
   if (inds.some((k) => fin(n.gdp_by_industry?.[k])) && nation.gdp_vintage && nation.gdp_vintage !== rep.source) {
-    rep.source = `${rep.source ? `${rep.source}（就业）；` : ""}${nation.gdp_vintage} (GDP)`;
+    rep.source = `${rep.source ? `${rep.source}（就业）；` : ""}${nation.gdp_vintage}（GDP）`;
   }
   const rows = inds
     .map((k) => {
@@ -317,7 +360,7 @@ function boardHtml(rows) {
   return `<ol class="yr-list">${rows
     .map((r) => {
       const w = max > 0 ? (Math.abs(r.value) / max) * 100 : 0;
-      const tip = `Open ${r.name}${r.exact && r.exact !== r.text ? ` (${r.exact})` : ""}`;
+      const tip = `查看 ${r.name}${r.exact && r.exact !== r.text ? `（${r.exact}）` : ""}`;
       return `<li><button class="yr-row" data-kind="${r.kind}" data-ref="${esc(r.ref)}" title="${esc(tip)}">
         <span class="yr-rk">${r.rank}</span>
         <span class="yr-nm">${esc(r.name)}${r.sub ? ` <span class="muted">${esc(r.sub)}</span>` : ""}</span>
@@ -398,7 +441,7 @@ export function initYieldReports(opts) {
         </div>
         <p class="yr-note yr-hint">${esc(hintText(m))}</p>
         <div id="yr-board" role="tabpanel" aria-labelledby="yr-tab-${tab}">${boardHtml(m?.[tab])}</div></section>` : ""}
-      ${rep.lens ? `<div class="yr-foot"><p class="yr-note yr-lens-note">相关指标： ${esc(rep.lens.unit || rep.lens.name)}${rep.lens.vintage ? ` (${esc(rep.lens.vintage)})` : ""}.</p>
+      ${rep.lens ? `<div class="yr-foot"><p class="yr-note yr-lens-note">相关指标：${esc(rep.lens.unit || rep.lens.name)}${rep.lens.vintage ? `（${esc(rep.lens.vintage)}）` : ""}。</p>
         <button class="btn yr-lens" data-lens="${esc(rep.lens.id)}">${icon("layers", "🗺️", { size: 14 })}相关滤镜： ${esc(rep.lens.name)}滤镜</button></div>` : ""}
       ${advisorButtons(rep.key)}`;
   }

@@ -125,7 +125,7 @@ export function citizensHtml(m, data) {
       return s > 0 ? `<i style="flex:${s};background:${esc(CATEGORY_COLOR[rd.id]?.[k] || "#888")}" title="${esc(label[rd.id]?.[k] || k)}: ${pct(s, 1)}（全国）"></i>` : "";
     }).join("")}</div></div>` : "";
     const cap = `每个小人约代表 ${compact(per)} 人 · 共 ${compact(row.total)} 人`;
-    const extra = rd.id === "age" && med != null ? ` · 年龄中位数 ${med.toFixed(1)}${usMed != null ? ` （全国 ${usMed.toFixed(1)})` : ""}` : "";
+    const extra = rd.id === "age" && med != null ? ` · 年龄中位数 ${med.toFixed(1)}${usMed != null ? `（全国 ${usMed.toFixed(1)}）` : ""}` : "";
     return `<div class="cv-cz-row" data-row="${rd.id}" style="--n:${n}">${head}
       <div class="cv-figs" role="group" aria-label="${esc(rd.title)}: ${keys.filter((k) => figs[k]).map((k) => `${label[rd.id]?.[k] || k} ${figs[k]}/${n}`).join(", ")}">${cells.join("")}</div>
       ${usBar}
@@ -136,6 +136,10 @@ export function citizensHtml(m, data) {
 
   const unreliable = row0.reliable === false
     ? `<p class="cv-warn">本市数据仅供估算。</p>` : "";
+  const cov = row0.coverage;
+  const covHtml = cov?.partial
+    ? `<p class="cv-note"><b>统计范围说明：</b>市民构成按七普县级表汇总（覆盖 <b>${int(cov.age_total)}</b> 人，相对 2020 全市人口 ${int(cov.city_pop_2020)} 人为 ${(cov.ratio * 100).toFixed(1)}%，差额 ${cov.diff >= 0 ? "+" : "−"}${int(Math.abs(cov.diff))} 人）：${esc(cov.reason || "县级汇总与市级公报统计范围存在差异")}。</p>`
+    : "";
   return `
     <div class="cv-cz-top">
       ${chip(med, usMed, (v) => v.toFixed(1), "年龄中位数", "常住人口年龄中位数")}
@@ -144,8 +148,9 @@ export function citizensHtml(m, data) {
     </div>
     ${great}
     ${unreliable}
+    ${covHtml}
     <div class="cv-cz${row0.reliable === false ? " unreliable" : ""}">${rows}</div>
-    <p class="cv-note">${esc(data.vintage || "第七次全国人口普查（2020）")}。各行按所辖县级单元七普表汇总（不含单列功能区或开发区时，人数可能与全市公报常住人口存在差异）；小人数按最大余数法取整以保证合计一致，悬停或点击小人可查看占比。▲▼ 表示不低于全国占比的 1.5 倍或不高于 0.67 倍。</p>`;
+    <p class="cv-note">${esc(data.vintage || "第七次全国人口普查（2020）")}。各行按所辖县级单元七普表汇总；小人数按最大余数法取整以保证合计一致，悬停或点击小人可查看占比。▲▼ 表示不低于全国占比的 1.5 倍或不高于 0.67 倍。</p>`;
 }
 
 /** Paint the figure canvases and wire the read-outs. */

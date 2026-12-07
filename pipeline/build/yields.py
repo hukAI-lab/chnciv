@@ -371,6 +371,57 @@ def disclosed_sum(workers, codes, *, min_sections=1, require_any=()):
     return sum(vals) if vals else None
 
 
+POP_SPECIAL_META = {
+    "810000": {
+        "definition": "期末总人口（修订值）",
+        "point_in_time": "2025 年底",
+        "revision": "2026-08-18 修订",
+        "components": {"usual_residents": 7242100, "mobile_residents": 266600},
+        "source": "香港政府统计处",
+        "source_url": "https://www.info.gov.hk/gia/general/202608/18/P2026081800249p.htm",
+    },
+    "710000": {
+        "definition": "户籍登记人口",
+        "point_in_time": "2025 年底",
+        "revision": "2025 年 12 月户籍统计",
+        "source": "台湾内政部户政司",
+        "source_url": "https://www.moi.gov.tw/News_Content.aspx?Create=1&n=2&s=335870",
+    },
+    "820000": {
+        "definition": "期末总人口",
+        "point_in_time": "2025 年底",
+        "revision": "2025 年人口统计",
+        "source": "澳门统计暨普查局",
+        "source_url": "https://www.gov.mo/zh-hans/news/893749/?noredirect=zh_hans",
+    },
+    "220500": {
+        "definition": "年末常住人口（不含省直管梅河口市）",
+        "point_in_time": "2025 年末（2010 年含梅河口，2020 年起不含）",
+        "breaks": [2020],
+        "scope_note": "2020 年起采用通化市统计公报不含省直管梅河口市口径；2010 年含梅河口（2,324,439 人），折线于 2020 年断开，增速仅按 2020–2025 连续段计算。",
+        "source": "吉林省七普公报、通化市 2025 统计公报",
+        "source_url": "https://tjj.jl.gov.cn/tjsj/tjgb/ndgb/202609/t20260908_3668976.html",
+    },
+    "460400": {
+        "definition": "年末常住人口（含洋浦经济开发区）",
+        "point_in_time": "2025 年末（2010、2020 为普查时点）",
+        "scope_note": "2010（六普 932,362）、2020（七普 954,259）与 2025（公报年末 1,028,700）均统一采用含洋浦经济开发区口径；普查时点与年末时点存在口径差异。",
+        "source": "海南省六普/七普公报、儋州年鉴表 3-7、儋州 2025 公报",
+        "source_url": "https://www.danzhou.gov.cn/danzhou/zfxxgkzl/bm/tjj/gkml/202604/t20260424_4065555.html",
+    },
+}
+
+
+def _pop_meta(code, pop_year):
+    if code in POP_SPECIAL_META:
+        return dict(POP_SPECIAL_META[code])
+    if pop_year == 2020:
+        return {"definition": "七普常住人口", "point_in_time": "2020-11-01 普查时点"}
+    if pop_year:
+        return {"definition": "年末常住人口", "point_in_time": f"{pop_year} 年末"}
+    return None
+
+
 def area_profile(econ, living, level, code):
     from .growth import population_profile
 
@@ -378,13 +429,27 @@ def area_profile(econ, living, level, code):
     workers = econ["employment"].get(code, {})
     jobs = {key: workers.get(k) for k, (key, _) in GB.items()}
     jobs.update(wholesale=None, public_admin=disclosed_sum(workers, "ST", min_sections=10, require_any=("S",)))
-    return {
-        **population_profile(econ["series"].get(code, {})),
+    special = POP_SPECIAL_META.get(code, {})
+    pop = population_profile(econ["series"].get(code, {}), breaks=special.get("breaks"))
+    liv = living[level].get(code, {})
+    home_val = liv.get("home_cny_m2")
+    out = {
+        **pop,
+        "pop_meta": _pop_meta(code, pop["population_year"]),
         "jobs": jobs, "employed": disclosed_sum(workers, GB, min_sections=10),
         "yields": {k: section_sum(workers, codes) if codes else area["gdp_cny"] for k, codes in SECTIONS.items()},
         "gdp": area["gdp_cny"], "gdp_year": area["year"], "gdp_by_industry": None,
         "gdp_estimated": None, "gdp_undisclosed": None,
-        "median_income": area["disposable_income_cny"], "median_rent": None,
-        "home_value": living[level].get(code, {}).get("home_cny_m2"),
+        "gdp_note": area.get("gdp_note") or None,
+        "gdp_per_capita_official": area.get("gdp_per_capita_official"),
+        "gdp_per_capita_note": area.get("gdp_per_capita_note") or None,
+        "median_income": area["disposable_income_cny"],
+        "income_year": area.get("income_year") if area["disposable_income_cny"] is not None else None,
+        "median_rent": None,
+        "home_value": home_val,
+        "home_year": liv.get("year") if home_val is not None else None,
         "rent_burden": None, "unemployment": None,
     }
+    if code in econ.get("fx", {}):
+        out["gdp_fx"] = econ["fx"][code]
+    return out
