@@ -50,8 +50,12 @@ class ChineseStatisticsTest(unittest.TestCase):
         self.assertAlmostEqual(dongcheng["bachelors"], .4563)
         self.assertAlmostEqual(dongcheng["foreign_born"], .3269)
         self.assertAlmostEqual(dongcheng["faith"], (37 + 56) * 100000 / 708829)
-        self.assertEqual(sum(r["population"] is None for r in self.rows.values()), 7)
-        self.assertIsNone(self.rows["330113"]["density"])
+        self.assertEqual(sum(r["population"] is None for r in self.rows.values()), 5)
+        self.assertEqual(self.rows["330102"]["population"], 1_323_467)
+        self.assertEqual(self.rows["330113"]["population"], 1_175_841)
+        self.assertEqual(self.rows["330114"]["population"], 769_150)
+        self.assertAlmostEqual(self.rows["330113"]["density"], 1_175_841 / 283.13)
+        self.assertEqual(sum(r["population"] or 0 for g, r in self.rows.items() if g.startswith("3301")), 11_936_010)
         self.assertIsNone(self.rows["710000"]["veterans_pct"])
         self.assertEqual(dongcheng["disasters"], 0)
         self.assertEqual(self.rows["710000"]["disasters"], 155)
@@ -129,7 +133,7 @@ class ChineseStatisticsTest(unittest.TestCase):
         paths = {f["file"].removeprefix("data/raw_cn/") for s in read("sources") for f in s["files"]
                  if s["id"] in {"cn_census", "cn_economy", "cn_culture"}}
         self.assertEqual(paths, {"census7/counties.csv", "census7/citizen_groups.csv", "econ/areas.csv",
-                                 "econ/city_members.csv", "econ/employment.csv", "econ/population_series.csv",
-                                 "econ/hmt_gdp_fx.csv",
+                                 "econ/city_members.csv", "econ/county_income.csv", "econ/employment.csv",
+                                 "econ/population_series.csv", "econ/hmt_gdp_fx.csv",
                                  "culture/county_culture.csv", "culture/living.csv", "culture/district_evidence.csv",
                                  "culture/search_aliases.csv"})

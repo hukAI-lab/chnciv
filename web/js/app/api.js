@@ -114,7 +114,7 @@ export function createHashState(opts) {
     const s = sig(core, ex);
     try {
       if (s !== entrySig) history.pushState(null, "", url);
-      else history.replaceState(null, "", url);
+      else history.replaceState(history.state, "", url);
     } catch {
       /* some sandboxes forbid history writes: the app still works, the link just doesn't update */
     }

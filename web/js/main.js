@@ -513,6 +513,7 @@ async function main() {
     describeCanvas();
     requestDraw();
     url.schedule();
+    if (lens?.ref_col && !app.data?.counties) loadData("counties").catch(() => {});
     if (changed) events.emit("lens", lens);
   }
 
@@ -577,7 +578,18 @@ async function main() {
   }
 
   let lastSelSig = "";
+  let searchHighlight = null;
+  function clearSearchHighlight() {
+    if (searchHighlight && state.highlight === searchHighlight) {
+      state.highlight = null;
+      requestDraw();
+    }
+    searchHighlight = null;
+  }
+
   function afterSelect() {
+    clearSearchHighlight();
+    syncMobileMinimapOffset();
     hideTooltip();
     describeCanvas();
     requestDraw();
@@ -667,11 +679,82 @@ async function main() {
   if (searchIc) searchIc.innerHTML = icon("search", "🔍", { size: 14 });
   document.querySelector(".search-kbd")?.setAttribute("title", "按 / 或 Ctrl K 搜索");
 
+  const stateByFips = new Map(w.raw.states.map((s, i) => [s.fips, { index: i, abbr: s.abbr, name: states?.[i]?.name || s.name }]));
+  const countyCells = new Map();
+  for (let i = 0; i < w.grid.size; i++) {
+    const k = w.raw.county[i];
+    if (k >= 0) {
+      if (!countyCells.has(k)) countyCells.set(k, new Set());
+      countyCells.get(k).add(i);
+    }
+  }
+  if (w.raw.cell_counties) {
+    for (const [cellKey, idxs] of Object.entries(w.raw.cell_counties)) {
+      const cell = +cellKey;
+      if (!Number.isInteger(cell) || !Array.isArray(idxs)) continue;
+      for (const k of idxs) {
+        if (k >= 0) {
+          if (!countyCells.has(k)) countyCells.set(k, new Set());
+          countyCells.get(k).add(cell);
+        }
+      }
+    }
+  }
+  const searchCounties = (w.raw.counties || []).map((c, index) => {
+    const st = stateByFips.get(String(c.geoid || "").slice(0, 2));
+    return {
+      index, geoid: c.geoid, name: c.name, city: c.city || "",
+      stateName: st?.name || "", stateAbbr: st?.abbr || "", stateIndex: st?.index ?? -1,
+    };
+  });
+  async function focusCounty(county) {
+    if (!county) return;
+    if (modes.mode) modes.setMode(null);
+    clearSelection();
+    let cells = [...(countyCells.get(county.index) || [])];
+    if (!cells.length) {
+      const cd = app.data.counties || await loadData("counties").catch(() => null);
+      if (cd?.rows && cd?.columns) {
+        const gIdx = cd.columns.indexOf("geoid"), cellIdx = cd.columns.indexOf("cell");
+        const row = cd.rows.find((r) => r[gIdx] === county.geoid);
+        if (row && Number.isInteger(row[cellIdx])) cells = [row[cellIdx]];
+      }
+    }
+    if (!cells.length) {
+      const matchCity = cities.find((c) => (c.counties || []).includes(county.geoid));
+      if (matchCity?.cell != null) cells = [matchCity.cell];
+    }
+    if (!cells.length) {
+      if (county.stateIndex >= 0) selectState(county.stateIndex, { fly: true });
+      return;
+    }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const c of cells) {
+      const x = w.grid.cx(c), y = w.grid.cy(c);
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    const R = w.grid.R * 4;
+    fitBounds(x0 - R, y0 - R, x1 + R, y1 + R, { padTop: 48, padBottom: 64, padLeft: 32, padRight: 32, maxScale: Math.min(cam.maxScale, Math.max(2.4, 72 / w.grid.R)) });
+    const parts = [county.stateName];
+    if (county.city && county.city !== county.stateName) parts.push(county.city);
+    parts.push(county.name);
+    const fullLabel = `${parts.filter(Boolean).join(" · ")}（${county.geoid}）`;
+    searchHighlight = { cells: new Set(cells), label: fullLabel };
+    state.highlight = searchHighlight;
+    requestDraw();
+    toast(`已定位：${fullLabel}`);
+    announce(`已定位至${fullLabel}`);
+  }
   const search = initSearch({
     cities,
     states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, abbr: s.abbr, population: states?.[i]?.population, search: states?.[i]?.search })),
+    counties: searchCounties,
     onPick(r) {
       if (r.kind === "city") selectCity(r.city, { fly: true });
+      else if (r.kind === "county") focusCounty(r.county);
       else selectState(r.index, { fly: true });
     },
   });
@@ -817,22 +900,51 @@ async function main() {
   document.getElementById("btn-pedia").onclick = () => pedia.open();
 
   // --- resources toggle + minimap toggle -------------------------------------------------------------------------
+  let userShowResources = !!w.resources;
   const resBtn = document.getElementById("btn-res");
+  const syncResBtn = () => {
+    if (!resBtn) return;
+    resBtn.classList.toggle("active", state.showResources);
+    resBtn.setAttribute("aria-pressed", String(state.showResources));
+  };
   if (resBtn) {
     resBtn.hidden = !w.resources;
     resBtn.innerHTML = `${icon("resources", "⛏️", { size: 15 })}<span>资源</span>`;
-    const sync = () => {
-      resBtn.classList.toggle("active", state.showResources);
-      resBtn.setAttribute("aria-pressed", String(state.showResources));
-    };
     resBtn.onclick = () => {
       state.showResources = !state.showResources;
-      sync();
+      userShowResources = state.showResources;
+      syncResBtn();
       requestDraw();
+      url.soon();
     };
-    sync();
+    syncResBtn();
+  }
+  if (w.resources) {
+    url.register("res", {
+      get: () => (userShowResources ? null : "0"),
+      set(v) {
+        const want = v !== "0";
+        userShowResources = want;
+        if (state.showResources !== want) {
+          state.showResources = want;
+          syncResBtn();
+          requestDraw();
+        }
+      },
+    });
   }
   const mmBtn = document.getElementById("btn-minimap");
+  const lensAreaEl = document.getElementById("lens-area");
+  const syncMobileMinimapOffset = () => {
+    if (!lensAreaEl) return;
+    const h = Math.ceil(lensAreaEl.getBoundingClientRect().height);
+    if (h > 0) document.documentElement.style.setProperty("--lens-area-h", `${Math.max(48, h)}px`);
+  };
+  if (lensAreaEl && typeof ResizeObserver === "function") {
+    new ResizeObserver(syncMobileMinimapOffset).observe(lensAreaEl);
+  }
+  window.addEventListener("resize", syncMobileMinimapOffset);
+  syncMobileMinimapOffset();
   if (mmBtn) {
     mmBtn.innerHTML = icon("terrain", "🗺️", { size: 18 });
     mmBtn.onclick = () => {
@@ -938,7 +1050,7 @@ async function main() {
     }
     if (city) showCityTooltip(mx, my, city);
     else if (tip != null && tip !== "") showHtmlTooltip(mx, my, tip);
-    else if (cell >= 0) showCellTooltip(mx, my, w, cell, state.lens, state.showResources);
+    else if (cell >= 0) showCellTooltip(mx, my, w, cell, state.lens, state.showResources, app.data.counties);
     else hideTooltip();
     if (events.has("hover")) emitHover(cell, city || w.cityByCell.get(cell) || null, hitResource(mx, my), mx, my, lh);
   }
@@ -1095,6 +1207,7 @@ async function main() {
     if (pedia.isOpen) return pedia.close();
     if (modes.escape()) return; // the active mode (e.g. the City view) goes before the panels
     if (events.emit("escape", {})) return;
+    if (searchHighlight && state.highlight === searchHighlight) { clearSearchHighlight(); return; }
     if (state.selectedCity || state.selectedState != null) return clearSelection();
   }
 
@@ -1202,8 +1315,18 @@ async function main() {
     setHighlight(h) { state.highlight = h || null; requestDraw(); },
     highlightBounds: (h = state.highlight) => highlightBounds(w, h),
     setResourceFilter(f) { state.resourceFilter = f || null; requestDraw(); },
-    setShowResources(on) {
-      if (!!on !== state.showResources && w.resources) resBtn?.click();
+    setShowResources(on, opts = {}) {
+      if (!w.resources) return;
+      const want = !!on;
+      if (opts.silent) {
+        if (state.showResources !== want) {
+          state.showResources = want;
+          syncResBtn();
+          requestDraw();
+        }
+        return;
+      }
+      if (want !== state.showResources) resBtn?.click();
     },
     // selection, lenses, camera
     selectCity(city, { fly = true } = {}) {
@@ -1255,7 +1378,7 @@ async function main() {
   window.__app = app;
 
   // --- go --------------------------------------------------------------------------------------------------------
-  renderTopbar(nation);
+  renderTopbar(nation, states, cities);
   resize();
   setLens(null);
   dock.render(null, null);

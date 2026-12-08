@@ -202,24 +202,69 @@ function tileLegend(m) {
     `<span class="cv-tl-i"><i style="background:${esc(m.landColor(g.key))}"></i>${esc(g.label)} <small>${counts.get(g.key)}</small></span>`).join("")}</div>`;
 }
 
-export function countiesTable(m, data) {
+export function countiesTable(m, data, expanded = false) {
   const c = m.city;
   if (!data || !Array.isArray(data.rows)) return `<p class="muted cv-note">暂无县级数据。</p>`;
   const col = Object.fromEntries(data.columns.map((k, j) => [k, j]));
+  const prov = data.provenance || null;
+  const incLevels = prov?.levels?.income || "";
+  const provNames = prov?.province_names || {};
+  const countySources = prov?.county_sources || {};
   const want = new Set(c.counties || []);
-  const rows = data.rows.filter((r) => want.has(r[col.geoid])).sort((a, b) => (b[col.population] || 0) - (a[col.population] || 0));
-  if (!rows.length) return `<p class="muted cv-note">暂无该城市的县级记录。</p>`;
-  const maxPop = rows[0][col.population] || 1;
-  const show = rows.slice(0, 8);
+  const items = [];
+  data.rows.forEach((r, idx) => {
+    if (want.has(r[col.geoid])) items.push({ r, idx });
+  });
+  items.sort((a, b) => (b.r[col.population] || 0) - (a.r[col.population] || 0));
+  if (!items.length) return `<p class="muted cv-note">暂无该城市的县级记录。</p>`;
+  const maxPop = items[0].r[col.population] || 1;
+  const show = expanded ? items : items.slice(0, 8);
+  let realInc = 0, refInc = 0;
+  for (const { idx } of items) {
+    const lv = incLevels[idx];
+    if (lv === "c") realInc++;
+    else if (lv === "m" || lv === "p") refInc++;
+  }
+  const incCell = (r, idx) => {
+    const v = r[col.income];
+    if (v == null) return { html: "–", tip: "暂无可支配收入数据" };
+    const lv = incLevels[idx] || "m";
+    const geoid = r[col.geoid];
+    const name = r[col.name];
+    if (lv === "c") {
+      const cs = countySources[geoid];
+      const yr = cs?.year || 2024;
+      return {
+        html: `<b>${dollars(v)}</b><small style="display:block;font-size:10px;opacity:.75">区县实测（${yr}）</small>`,
+        tip: `${name} ${yr} 年区县实测：${int(v)} 元${cs?.source ? `（${cs.source}）` : ""}`,
+      };
+    }
+    const area = lv === "m" ? c.name : (provNames[r[col.state]] || r[col.state] || "所属省级");
+    const shortArea = lv === "m" ? c.name : area;
+    return {
+      html: `<span class="muted">暂无实测</span><small style="display:block;font-size:10px;opacity:.78">${esc(shortArea)}参考 ${dollars(v)}（2024）</small>`,
+      tip: `本区暂无数据 · ${area}参考值 ${int(v)} 元（2024）`,
+    };
+  };
+  const incSummary = realInc && !refInc
+    ? `可支配收入为 2024 年区县统计公报/年鉴实测（共 ${realInc} 区）。`
+    : realInc && refInc
+      ? `可支配收入含 ${realInc} 个区县实测，其余 ${refInc} 个缺测区县仅标示所属市/省 2024 参考值。`
+      : refInc
+        ? `所辖 ${items.length} 个区县暂无分县收入实测，表中仅标示所属市/省 2024 参考值。`
+        : "";
   const vint = data.vintage ? `（${esc(data.vintage)}）` : "";
   return `<div class="cv-ctable" role="table" aria-label="所辖县级行政区">
     <div class="cv-cr cv-cr-h" role="row"><span role="columnheader">县级行政区</span><span role="columnheader">人口</span><span role="columnheader">人/平方公里</span><span role="columnheader">可支配收入</span></div>
-    ${show.map((r) => `<div class="cv-cr" role="row">
-      <span role="cell" class="cv-cn">${esc(r[col.name])} <small>${esc(r[col.state])}</small>${bar(r[col.population] / maxPop, "var(--sc, #c9a45c)")}</span>
+    ${show.map(({ r, idx }) => {
+      const ic = incCell(r, idx);
+      return `<div class="cv-cr" role="row">
+      <span role="cell" class="cv-cn" title="${esc(r[col.name])}（${esc(r[col.geoid])}）">${esc(r[col.name])} <small>${esc(r[col.state])}</small>${bar((r[col.population] || 0) / maxPop, "var(--sc, #c9a45c)")}</span>
       <span role="cell">${compact(r[col.population])}</span><span role="cell">${r[col.density] != null ? int(r[col.density]) : "–"}</span>
-      <span role="cell">${money(r[col.income])}</span></div>`).join("")}
-    ${rows.length > show.length ? `<p class="muted cv-note">另有 ${rows.length - show.length} 项。</p>` : ""}
-    <p class="cv-note">七普与地方年鉴${vint}。</p>
+      <span role="cell" title="${esc(ic.tip)}">${ic.html}</span></div>`;
+    }).join("")}
+    ${items.length > 8 ? `<div style="margin-top:6px"><button type="button" data-toggle-counties aria-expanded="${expanded}" style="background:none;border:1px solid var(--line);color:var(--gold-bright);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer">${expanded ? "收起至前 8 项" : `展开全部 ${items.length} 项（另有 ${items.length - 8} 项）`}</button></div>` : ""}
+    <p class="cv-note">${incSummary ? `${esc(incSummary)} ` : ""}七普与地方年鉴${vint}。</p>
   </div>`;
 }
 
@@ -425,12 +470,13 @@ function footer(m) {
  * Scrolls the dock to a section (its tab id, e.g. "districts"). Citizens and districts arrive later and change the
  * heights above, so the section is re-aligned as they do, for up to 4 s or until the user scrolls themselves.
  */
-export function goToSection(el, id) {
+export function goToSection(el, id, { offset = 0 } = {}) {
   const sec = el?.querySelector(`[data-sec="${id}"]`);
   if (!sec) return false;
   const align = () => {
     const nav = el.querySelector(".cv-tabs");
-    el.scrollTop = Math.max(0, sec.offsetTop - (nav?.offsetHeight || 0) - 4);
+    const base = Math.max(0, sec.offsetTop - (nav?.offsetHeight || 0) - 4);
+    el.scrollTop = Math.max(0, base + offset);
     el.onscroll?.(); // the tab spy (a scroll event is not always sent for a programmatic jump)
   };
   align();
@@ -447,6 +493,22 @@ export function goToSection(el, id) {
   }
   setTimeout(stop, 4000);
   return true;
+}
+
+export function readScrollState(el) {
+  if (!el) return null;
+  const nav = el.querySelector(".cv-tabs");
+  const navH = nav?.offsetHeight || 0;
+  const secs = [...el.querySelectorAll("[data-sec]")];
+  const y = el.scrollTop + navH + 24;
+  let active = secs[0] || null;
+  for (const s of secs) if (s.offsetTop <= y) active = s;
+  if (secs.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 4) active = secs[secs.length - 1];
+  const section = active?.dataset.sec || "citizens";
+  const base = active ? Math.max(0, active.offsetTop - navH - 4) : 0;
+  const offset = Math.round(el.scrollTop - base);
+  const compareSet = el.querySelector('[data-set][aria-pressed="true"]')?.dataset.set || "size";
+  return { section, offset, compareSet, scrollTop: Math.round(el.scrollTop) };
 }
 
 export function render(el, m, h) {
@@ -469,9 +531,15 @@ export function render(el, m, h) {
 
   // Compare: metric sets and peer links (delegated, the table is re-rendered).
   const cmp = el.querySelector("[data-compare]");
+  const applyCompareSet = (setKey) => {
+    const key = COMPARE[setKey] ? setKey : "size";
+    el.querySelectorAll("[data-set]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.set === key)));
+    cmp.innerHTML = compareTable(m, key);
+  };
+  if (h.initialCompareSet && h.initialCompareSet !== "size") applyCompareSet(h.initialCompareSet);
   el.querySelectorAll("[data-set]").forEach((b) => (b.onclick = () => {
-    el.querySelectorAll("[data-set]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    cmp.innerHTML = compareTable(m, b.dataset.set);
+    applyCompareSet(b.dataset.set);
+    h.onStateChange?.();
   }));
   cmp.addEventListener("click", (e) => {
     const b = e.target.closest("[data-peer]");
@@ -486,12 +554,17 @@ export function render(el, m, h) {
     const top = secs[k].offsetTop - nav.offsetHeight - 4;
     el.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }));
+  let scrollSaveTimer = 0;
   const spy = () => {
     const y = el.scrollTop + nav.offsetHeight + 24;
     let k = 0;
     secs.forEach((s, j) => { if (s.offsetTop <= y) k = j; });
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) k = secs.length - 1;
     tabs.forEach((t, j) => t.classList.toggle("on", j === k));
+    if (h.onStateChange) {
+      clearTimeout(scrollSaveTimer);
+      scrollSaveTimer = setTimeout(() => { if (el.isConnected) h.onStateChange(); }, 120);
+    }
   };
   el.onscroll = spy;
   spy();
@@ -514,7 +587,15 @@ export function render(el, m, h) {
 
   // Member counties arrive with counties.json (loaded once, on demand).
   const host = el.querySelector("[data-counties]");
+  let countiesData = null;
+  let countiesExpanded = false;
+  host.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-toggle-counties]") || !countiesData) return;
+    countiesExpanded = !countiesExpanded;
+    host.innerHTML = countiesTable(m, countiesData, countiesExpanded);
+  });
   Promise.resolve(h.loadCounties()).then((data) => {
-    if (host.isConnected) host.innerHTML = countiesTable(m, data);
+    countiesData = data;
+    if (host.isConnected) host.innerHTML = countiesTable(m, data, countiesExpanded);
   }, () => { if (host.isConnected) host.innerHTML = `<p class="muted cv-note">暂无县级数据。</p>`; });
 }

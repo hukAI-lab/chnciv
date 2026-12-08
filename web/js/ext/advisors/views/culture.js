@@ -123,7 +123,7 @@ export async function mount(ctx) {
     });
     const stateRows = states.rows.map((r) => ({ ...r, total: hazards.states[r.key]?.total }));
     const table = createTable(hBody, {
-      caption: "各省级行政区受影响事件数", rows: stateRows, maxHeight: 270,
+      caption: "各省级行政区受影响事件数", rank: true, rows: stateRows, maxHeight: 270,
       sort: { key: "total", dir: "desc" },
       columns: [
         { key: "name", label: "省级行政区", align: "l", width: "minmax(0,1.5fr)", value: (r) => r.name },
@@ -135,7 +135,7 @@ export async function mount(ctx) {
       onClick: (r) => states.focus(r),
     });
     ctx.cleanup(() => table.destroy());
-    hBody.insertAdjacentHTML("beforeend", '<p class="adv-note">跨省事件分别计入受影响的省级行政区，全国事件按唯一记录计数。</p>');
+    hBody.insertAdjacentHTML("beforeend", '<p class="adv-note">上表为省级去重口径（台湾省 155 次在此与各省并列比较，不与单个县级行政区直接排位）；跨省事件分别计入受影响的省级行政区，全国事件按唯一记录计数。</p>');
     const annual = new Map();
     for (const event of hazards.events) {
       const year = event.date.slice(0, 4);

@@ -15,7 +15,7 @@ const ROWS = [
   ["探索", [
     [["点击城市"], "查看城市详情"],
     [["点击地格"], "查看省级行政区"],
-    [["/", `${MOD} K`], "搜索城市或省级行政区"],
+    [["/", `${MOD} K`], "搜索省、市或区县"],
     [["L", "Shift L"], "下一个／上一个滤镜"],
     [["图例"], "悬停或拖动刻度以筛选范围"],
     [["R"], "显示或隐藏资源"],
@@ -51,8 +51,15 @@ export function initHelp() {
   });
   modal.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
-    e.preventDefault(); // the only focusable control is the close button
-    card.querySelector("[data-close]").focus();
+    const focusables = [...card.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.disabled && el.offsetParent !== null);
+    if (!focusables.length) return;
+    e.preventDefault();
+    const idx = focusables.indexOf(document.activeElement);
+    const next = idx < 0
+      ? (e.shiftKey ? focusables.length - 1 : 0)
+      : (idx + (e.shiftKey ? -1 : 1) + focusables.length) % focusables.length;
+    focusables[next].focus();
   });
 
   return {

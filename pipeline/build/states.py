@@ -148,3 +148,21 @@ def build() -> None:
         for rank, state in enumerate(ranked, 1):
             state["ranks"][k] = rank
     write_web("states.json", rows)
+
+
+def check(web_dir):
+    import json
+    from pathlib import Path
+
+    path = Path(web_dir) / "states.json"
+    if not path.exists():
+        return [("NOTE", "states.json missing")]
+    rows = json.loads(path.read_text(encoding="utf8"))
+    by_fips = {s.get("fips"): s for s in rows if isinstance(s, dict)}
+    if "11" not in by_fips and "52" not in by_fips:
+        return [("NOTE", "states.json: non-China dataset, skipped China direct-stat check")]
+    gz = by_fips.get("52")
+    if not gz or gz.get("poverty") is None or abs(gz["poverty"] - 44558 / 15856) > 1e-5:
+        return [("FAIL", f"Guizhou provincial poverty ratio expected 44558/15856≈2.810166, got {gz.get('poverty') if gz else None}")]
+    with_pov = sum(1 for s in rows if s.get("poverty") is not None)
+    return [("PASS", f"states direct statistics verified: {with_pov} provinces with direct urban/rural ratio (Guizhou {gz['poverty']:.3f})")]

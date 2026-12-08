@@ -6,17 +6,17 @@ import { rampLegend, swatchLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
 import { section, segmented, selectBox, sourcesHtml, frameBtn } from "../core/view.js";
-import { rowsHighlight, extendData } from "../core/data.js";
+import { rowsHighlight, extendData, obsTooltip, obsCellHtml } from "../core/data.js";
 
 const DEFAULT_COLS = {
-  states: ["population", "growth", "gdp_pc", "median_income", "unemployment"],
+  states: ["population", "growth", "gdp_pc", "median_income", "poverty"],
   metros: ["states", "population", "growth", "gdp_pc", "median_income"],
-  counties: ["state", "population", "density", "income", "poverty"],
+  counties: ["metro", "state", "population", "density", "bachelors", "income"],
 };
 const DEFAULT_XY = {
-  states: { x: "median_income", y: "growth", s: "population", c: "unemployment" },
+  states: { x: "median_income", y: "growth", s: "population", c: "poverty" },
   metros: { x: "gdp_pc", y: "growth", s: "population", c: "median_income" },
-  counties: { x: "income", y: "bachelors", s: "population", c: "density" },
+  counties: { x: "bachelors", y: "density", s: "population", c: "median_age" },
 };
 // Table headers: short enough for a ~60 px column (they wrap to two lines; &shy; marks where a long word may break).
 const SHORT = {
@@ -38,9 +38,8 @@ const save = (s) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } ca
 
 export async function mount(ctx) {
   const { app, data, el, link } = ctx;
-  // Columns from the optional files (garrisons and defense $, industry districts, citizen mixes): loaded on demand,
-  // only when the Explorer opens, and added to the levels once.
-  await extendData(data, ["military", "districts", "citizens"]);
+  // Columns from the optional files (garrisons and defense $, industry districts, citizen mixes, provincial disasters):
+  await extendData(data, ["military", "districts", "citizens", "disasters"]);
   const avail = ["states", "metros", "counties"].filter((k) => data.levels[k]);
   const saved = load() || {};
   const st = {
@@ -92,8 +91,14 @@ export async function mount(ctx) {
   const axes = document.createElement("div");
   axes.className = "adv-axes";
   cBody.appendChild(axes);
+  const axisNote = document.createElement("p");
+  axisNote.className = "adv-note";
+  cBody.appendChild(axisNote);
   const scatterHost = document.createElement("div");
   cBody.appendChild(scatterHost);
+  const scatterEmpty = document.createElement("div");
+  scatterEmpty.className = "adv-brushinfo";
+  cBody.appendChild(scatterEmpty);
   const legendEl = document.createElement("div");
   cBody.appendChild(legendEl);
   const lensRow = document.createElement("div");
@@ -112,13 +117,34 @@ export async function mount(ctx) {
   el.appendChild(srcEl);
 
   // --- logic ----------------------------------------------------------------------------------------------------
-  const fieldOpts = (withNone = false, numeric = true) => {
-    const fs = L().fields.filter((f) => (numeric ? f.format !== "text" : f.key !== "name"));
-    return [...(withNone ? [{ value: "", label: "无" }] : []), ...fs.map((f) => ({ value: f.key, label: f.label, group: f.group }))];
-  };
   const numeric = (f) => f && f.format !== "text";
   const val = (r, k) => r.v[k] ?? null;
   const fmtF = (f, v) => fmtValue(f.format, v, f.unit);
+  const validCount = (lv, k) => {
+    let n = 0;
+    for (const r of lv.rows) {
+      const v = val(r, k);
+      if (v != null && (typeof v !== "number" || fin(v))) n++;
+    }
+    return n;
+  };
+  const hasRefOnly = (lv, k) => lv.id === "counties" && validCount(lv, k) === 0 && lv.rows.some((r) => r.obs?.[k]?.refVal != null);
+  const activeFields = (lv) => lv.fields.filter((f) => f.key === "name" || validCount(lv, f.key) > 0);
+  const hiddenFields = (lv) => lv.fields.filter((f) => f.key !== "name" && validCount(lv, f.key) === 0);
+  const fieldOpts = (withNone = false, numericOnly = true) => {
+    const fs = activeFields(L()).filter((f) => (numericOnly ? f.format !== "text" : f.key !== "name"));
+    return [...(withNone ? [{ value: "", label: "无" }] : []), ...fs.map((f) => ({ value: f.key, label: f.label, group: f.group }))];
+  };
+  const clearAllFilters = () => {
+    st.filters = [];
+    st.sel = null;
+    st.onlySel = false;
+    scatter.setSelected(null);
+    refresh();
+  };
+  scatterEmpty.addEventListener("click", (e) => {
+    if (e.target.closest("[data-clear-filters]")) clearAllFilters();
+  });
 
   function passes(r) {
     for (const f of st.filters) {
@@ -145,12 +171,17 @@ export async function mount(ctx) {
   const filtered = () => L().rows.filter(passes);
 
   function renderCols() {
+    const lv = L();
+    const usable = new Set(lv.fields.filter((f) => f.key !== "name" && (validCount(lv, f.key) > 0 || hasRefOnly(lv, f.key))).map((f) => f.key));
+    st.cols[st.level] = (st.cols[st.level] || DEFAULT_COLS[st.level]).filter((k) => usable.has(k));
+    if (!st.cols[st.level].length) st.cols[st.level] = DEFAULT_COLS[st.level].filter((k) => usable.has(k));
     const on = new Set(st.cols[st.level]);
     const groups = new Map();
-    for (const f of L().fields) {
-      if (f.key === "name") continue;
-      if (!groups.has(f.group)) groups.set(f.group, []);
-      groups.get(f.group).push(f);
+    for (const f of lv.fields) {
+      if (f.key === "name" || !usable.has(f.key)) continue;
+      const g = hasRefOnly(lv, f.key) ? "上级参考值（仅展示，不作县级排位）" : f.group;
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(f);
     }
     colsBox.innerHTML = `<summary class="adv-mini">指标（${on.size}）</summary><div class="adv-cols-pop">${[...groups].map(([g, list]) => `<fieldset><legend>${esc(g)}</legend>${list.map((f) => `<label title="${esc(f.description)}"><input type="checkbox" value="${esc(f.key)}"${on.has(f.key) ? " checked" : ""}> ${esc(f.label)}</label>`).join("")}</fieldset>`).join("")}</div>`;
   }
@@ -225,7 +256,7 @@ export async function mount(ctx) {
 
   function renderFilterBuilder() {
     fRow.innerHTML = "";
-    const fs = L().fields;
+    const fs = activeFields(L());
     const fsel = selectBox(fRow, { label: "筛选列", value: fs.find((f) => f.key === "population")?.key || fs[0].key, options: fs.map((f) => ({ value: f.key, label: f.label, group: f.group })) });
     const ops = document.createElement("select");
     ops.setAttribute("aria-label", "比较方式");
@@ -305,7 +336,16 @@ export async function mount(ctx) {
           ? {
             key: k, label: f.label, short, title, value: (r) => val(r, k),
             text: (r) => fmtCell(f.format, val(r, k), f.unit),
+            html: st.level === "counties" ? (r) => {
+              const v = val(r, k);
+              if (fin(v)) return esc(fmtCell(f.format, v, f.unit));
+              return obsCellHtml(r, k, (rv) => fmtCell(f.format, rv, f.unit)) || "–";
+            } : undefined,
             tip: (r) => {
+              if (st.level === "counties") {
+                const obTip = obsTooltip(r, k, (rv) => fmtF(f, rv));
+                if (obTip) return obTip;
+              }
               const base = fmtF(f, val(r, k));
               if (k === "gdp_pc" && r.v.gdp_pc_basis) return `${base}（${r.v.gdp_pc_basis}）`;
               if (k === "population" && r.v.population_year) return `${base}（${r.v.population_year}年）`;
@@ -323,7 +363,11 @@ export async function mount(ctx) {
     if (!table) {
       table = createTable(tableHost, {
         caption: `${lv.label}数据表`, columns: cols, rows: [], sort: { key: sortKey, dir: "desc" }, rank: true, maxHeight: 360,
-        search: `搜索${lv.label.toLowerCase()}`,
+        search: st.level === "counties" ? "搜索区县、所属市、省份或代码（如：南京 鼓楼）" : `搜索${lv.label.toLowerCase()}`,
+        emptyHtml: () => (st.filters.length || st.onlySel
+          ? `<div class="adv-empty pad">当前筛选条件下无匹配记录。<button type="button" class="adv-mini" data-clear-filters style="margin-left:8px">清除筛选</button></div>`
+          : `<div class="adv-empty pad">暂无记录。</div>`),
+        onClearFilters: clearAllFilters,
         onHover: (r) => { link.hover(r ? rowsHighlight(L(), [r]) : null); scatter.setHot(r ? r.key : null); },
         onClick: (r) => L().focus(r),
       });
@@ -333,12 +377,15 @@ export async function mount(ctx) {
 
   function axisSelects() {
     axes.innerHTML = "";
+    const lv = L();
     const xy = st.xy[st.level];
-    const fix = (k, fallback) => (L().field(k) && numeric(L().field(k)) ? k : fallback);
-    xy.x = fix(xy.x, "population");
-    xy.y = fix(xy.y, "population");
-    xy.s = xy.s && L().field(xy.s) ? xy.s : "";
-    xy.c = xy.c && L().field(xy.c) ? xy.c : "";
+    const okNum = (k) => k && lv.field(k) && numeric(lv.field(k)) && validCount(lv, k) > 0;
+    const okAny = (k) => k && lv.field(k) && validCount(lv, k) > 0;
+    const def = DEFAULT_XY[st.level];
+    xy.x = okNum(xy.x) ? xy.x : (okNum(def.x) ? def.x : "population");
+    xy.y = okNum(xy.y) ? xy.y : (okNum(def.y) ? def.y : "population");
+    xy.s = okNum(xy.s) ? xy.s : "";
+    xy.c = okAny(xy.c) ? xy.c : "";
     const mk = (key, label, none) => selectBox(axes, {
       label, value: xy[key], options: fieldOpts(none, key !== "c"),
       onChange: (v) => { xy[key] = v; if (key === "x" || key === "y") delete xy[`log${key}`]; persist(); drawScatter(); },
@@ -357,6 +404,14 @@ export async function mount(ctx) {
       persist();
       drawScatter();
     });
+    const omitted = hiddenFields(lv);
+    const refOnlyNames = omitted.filter((f) => hasRefOnly(lv, f.key)).map((f) => f.label);
+    const unmeasuredNames = omitted.filter((f) => !hasRefOnly(lv, f.key)).map((f) => f.label);
+    const notes = [];
+    if (refOnlyNames.length) notes.push(`仅具上级参考值、已从县级散点与排行排除：${refOnlyNames.join("、")}`);
+    if (unmeasuredNames.length) notes.push(`已隐藏无有效观测指标：${unmeasuredNames.slice(0, 6).join("、")}${unmeasuredNames.length > 6 ? ` 等 ${unmeasuredNames.length} 项` : ""}`);
+    axisNote.textContent = notes.join("；");
+    axisNote.hidden = !notes.length;
   }
   // A skewed, positive column reads better on a log axis.
   const autoLog = (k, rows) => {
@@ -394,8 +449,10 @@ export async function mount(ctx) {
       }
     }
     const big = [...rows].sort((a, b) => (val(b, "population") || 0) - (val(a, "population") || 0)).slice(0, st.level === "states" ? 10 : 6).map((r) => r.key);
+    const pts = rows.map((r) => ({ key: r.key, x: val(r, xy.x), y: val(r, xy.y), s: fs ? val(r, xy.s) : null, c: fc ? val(r, xy.c) : null, label: r.name, sub: r.sub, row: r }));
+    const plotted = pts.filter((p) => fin(p.x) && fin(p.y) && (!lx || p.x > 0) && (!ly || p.y > 0));
     scatter.update({
-      points: rows.map((r) => ({ key: r.key, x: val(r, xy.x), y: val(r, xy.y), s: fs ? val(r, xy.s) : null, c: fc ? val(r, xy.c) : null, label: r.name, sub: r.sub, row: r })),
+      points: pts,
       x: { label: fx.label, fmt: (v) => fmtShort(fx.format, v), log: lx },
       y: { label: fy.label, fmt: (v) => fmtShort(fy.format, v), log: ly },
       size: fs && numeric(fs) ? { label: fs.label, fmt: (v) => fmtF(fs, v), max: st.level === "counties" ? 13 : 15, min: 1.6 } : null,
@@ -404,6 +461,9 @@ export async function mount(ctx) {
       labels: big,
       refLines: [], refX: [], refY: [],
     });
+    scatterEmpty.innerHTML = !plotted.length && st.filters.length
+      ? `当前筛选条件下该组指标无匹配数据点。<button type="button" class="adv-mini" data-clear-filters>清除筛选</button>`
+      : "";
     if (st.sel) scatter.setSelected(st.sel);
     // Lens buttons for the plotted columns that have a matching map lens.
     lensRow.innerHTML = "";

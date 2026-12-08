@@ -20,8 +20,10 @@ export function mount(ctx) {
   }
 
   // --- national shares and dominant cover per hex ---------------------------------------------------------------
+  const OTHER_LABEL = "其他（裸岩、沙地、冰雪）";
+  const OTHER_COLOR = "#6c6358";
   const sums = Object.fromEntries(LAND_KEYS.map((k) => [k, 0]));
-  const dominant = new Map(LAND_KEYS.map((k) => [k, []]));
+  const dominant = new Map([...LAND_KEYS, "other"].map((k) => [k, []]));
   let cells = 0;
   for (let i = 0; i < w.grid.size; i++) {
     if (!(owner[i] >= 0)) continue;
@@ -33,12 +35,17 @@ export function mount(ctx) {
     }
     const hasCover = (w.cover?.[i] || 0) > 0;
     if (tot <= 0 && !hasCover) continue; // no land-cover samples
+    const otherV = Math.max(0, 100 - tot);
+    if (otherV > bv) { bv = otherV; best = "other"; }
     cells++;
     for (const k of LAND_KEYS) sums[k] += P[k]?.[i] || 0;
     if (best) dominant.get(best).push(i);
   }
   const share = Object.fromEntries(LAND_KEYS.map((k) => [k, cells ? sums[k] / (cells * 100) : 0]));
   const other = Math.max(0, 1 - LAND_KEYS.reduce((a, k) => a + share[k], 0));
+  const labelOf = (k) => (k === "other" ? OTHER_LABEL : LAND_LABEL[k]);
+  const colorOf = (k) => (k === "other" ? OTHER_COLOR : LAND_COLOR[k]);
+  const shareOf = (k) => (k === "other" ? other : share[k]);
 
   el.insertAdjacentHTML("beforeend", tiles([
     { label: "林地", value: pct(share.forest, 0), sub: "占陆地面积", color: LAND_COLOR.forest },
@@ -49,12 +56,12 @@ export function mount(ctx) {
   // --- composition ----------------------------------------------------------------------------------------------
   const cBody = section(el, { title: "全国地表覆盖", kicker: "全国", note: "按 EarthEnv 格网统计各类陆地覆盖面积。悬停可在地图定位，点击保持高亮。" });
   let pinned = null;
-  const parts = [...LAND_KEYS.map((k) => ({ key: k, label: LAND_LABEL[k], value: share[k], color: LAND_COLOR[k], text: pct(share[k]) })), { key: "other", label: "其他（裸岩、沙地、冰雪）", value: other, color: "#6c6358", text: pct(other) }].sort((a, b) => (a.key === "other") - (b.key === "other") || b.value - a.value);
-  const domHighlight = (k, dim = true) => (dominant.has(k) ? { cells: new Set(dominant.get(k)), dimOthers: dim, color: LAND_COLOR[k] } : null);
+  const parts = [...LAND_KEYS.map((k) => ({ key: k, label: LAND_LABEL[k], value: share[k], color: LAND_COLOR[k], text: pct(share[k]) })), { key: "other", label: OTHER_LABEL, value: other, color: OTHER_COLOR, text: pct(other) }].sort((a, b) => (a.key === "other") - (b.key === "other") || b.value - a.value);
+  const domHighlight = (k, dim = true) => (dominant.has(k) && dominant.get(k).length ? { cells: new Set(dominant.get(k)), dimOthers: dim, color: colorOf(k) } : null);
   const sb = shareBar(cBody, {
     parts,
-    onHover: (p) => link.hover(p && p.key !== "other" ? { ...domHighlight(p.key), color: "#fff3c4" } : null),
-    onClick: (p) => pin(p.key === "other" || pinned === p.key ? null : p.key),
+    onHover: (p) => link.hover(p && domHighlight(p.key) ? { ...domHighlight(p.key), color: "#fff3c4" } : null),
+    onClick: (p) => pin(pinned === p.key ? null : p.key),
   });
   const pinInfo = document.createElement("div");
   pinInfo.className = "adv-brushinfo";
@@ -73,7 +80,7 @@ export function mount(ctx) {
     if (!k) { pinInfo.innerHTML = ""; return; }
     const n = dominant.get(k).length;
     const lens = LENS_OF[k] && app.lensById.get(LENS_OF[k]);
-    pinInfo.innerHTML = `<b>${esc(LAND_LABEL[k])}</b>为主要地表覆盖的地格：<b>${int(n)}</b> 格（${pct(n / cells, 0)} 的陆地地格），覆盖 ${pct(share[k])}  的陆地。
+    pinInfo.innerHTML = `<b>${esc(labelOf(k))}</b>为主要地表覆盖的地格：<b>${int(n)}</b> 格（${pct(n / cells, 0)} 的陆地地格），覆盖 ${pct(shareOf(k))} 的陆地。
       ${lens ? `<button type="button" class="adv-mini" data-lens="${lens.id}">显示${esc(lens.name)}滤镜</button>` : ""}${frameBtn()}<button type="button" class="adv-mini" data-clear>清除</button>`;
   }
   pinInfo.addEventListener("click", (e) => {

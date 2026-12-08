@@ -145,10 +145,10 @@ def build():
                 fmt = "category"
                 note = "覆盖全部 2,875 县（含 609 县精校与少数民族语言区口径）；混合格取主县类别。"
             elif lid == "commute":
-                description = "重点城市常住居民平均单程通勤时长。"
-                note = f["description"]
+                description = "重点城市常住居民平均单程通勤时长（所属城市平均、2023 年观测、2024 年报告）。"
+                note = "参考底图：中规院 45 座城市平均单程通勤时长（2023 年观测、2024 年报告），按所属城市展示，非分县实测。"
             else:
-                note = "混合格取主县去重事件数。"
+                note = "混合格取主县去重事件数；台湾省（155 次）为省级汇总，不与单县直接排位。"
         else:
             vals = _spread(weights, [r[col] for r in rows], 5)
             # Do not paint a county with an unpublished value using its neighbour's estimate.
@@ -158,14 +158,19 @@ def build():
                 if primary is None or vals[i] is None:
                     vals[i] = primary
             fallback_notes = {
-                "income": "36 城取 2024 市级，其余县取 2024 省级；混合格按人口加权。",
-                "home": "35 城取 2024 市级，其余县取 2024 省级；混合格按人口加权。",
-                "poverty": "重点城市取 2024 市级，其余县取 2024 省级；混合格按人口加权。",
-                "broadband": "2024 省级口径；混合格在本省内按人口加权，主县缺测留空。",
-                "uninsured": "2024 省级口径（台湾缺测）；混合格按人口加权。",
-                "amenities": "2024 省级床位/绿地与 31 城 PM2.5 合成；混合格按人口加权。",
+                "income": "参考底图：北京 16 区为 2024 年区级实测，其余 35 城取 2024 市级参考值、余下区县取 2024 省级参考值（非全国分县实测）；混合格按人口加权。",
+                "home": "参考底图：35 城取 2024 市级参考值，其余区县取 2024 省级参考值（当前无全国分县实测）；混合格按人口加权。",
+                "poverty": "参考底图：通州/昌平/怀柔为 2024 区级实测，其余重点城市取市级、余下区县取省级参考值；混合格按人口加权。",
+                "broadband": "参考底图：2024 省级参考口径（非分县实测）；混合格在本省内按人口加权，主县缺测留空。",
+                "uninsured": "参考底图：2024 省级参考口径（台湾缺测，非分县实测）；混合格按人口加权。",
+                "amenities": "参考底图：2024 省级床位/绿地与 31 城实测 PM2.5 合成（非分县实测）；混合格按人口加权。",
             }
             note = fallback_notes.get(lid, "混合格在本省内按人口加权；主县缺测留空。")
+        if lid in ("income", "home", "poverty", "broadband", "commute", "uninsured", "amenities"):
+            extra["ref_layer"] = True
+            extra["ref_col"] = col
+        elif lid == "disasters":
+            extra["ref_col"] = col
         domain = [0, len(CATEGORIES) - 1] if fmt == "category" else percentile_domain(vals, scale == "log")
         if domain is None or domain[0] == domain[1]:
             raise ValueError(f"No usable display domain for {lid}")

@@ -14,7 +14,7 @@ import { buildModel, placeDistricts } from "./model.js";
 import { badgeOf } from "./districts.js";
 import { createMapLayer } from "./mapLayer.js";
 import { createBannerFocus } from "./bannerFocus.js";
-import { render, goToSection } from "./screen.js";
+import { render, goToSection, readScrollState } from "./screen.js";
 import { icon } from "../../ui/icon.js";
 import { esc } from "../../format.js";
 
@@ -94,9 +94,24 @@ export async function install(app) {
     onCity: (c) => app.selectCity(c, { fly: true }),
   });
 
+  function saveHistoryViewState(flushHash = false) {
+    if (app.mode !== MODE || !cv.city || !cv.dock) return;
+    if (flushHash) app.hash.flush?.();
+    else if (app.hash.value?.("city") && app.hash.value("city") !== cv.city.id) return;
+    const snap = readScrollState(cv.dock);
+    if (!snap) return;
+    try {
+      const next = { ...(history.state && typeof history.state === "object" ? history.state : {}), cvState: { cityId: cv.city.id, ...snap } };
+      history.replaceState(next, "");
+    } catch { /* sandboxed history */ }
+  }
+
   // opts.section (citizens, districts, economy, workforce, resources, compare) scrolls the dock to that section.
   function openCityView(city, opts = {}) {
     if (!city) return;
+    if (app.mode === MODE && cv.city && cv.city !== city) {
+      saveHistoryViewState(true);
+    }
     cv.section = opts.section || null;
     if (app.mode === MODE) app.selectCity(city, { fly: false });
     else app.setMode(MODE, { id: city.id });
@@ -122,8 +137,11 @@ export async function install(app) {
     layer.focus(-1);
 
     cv.dock = app.ui.dock("right", { width: dockWidth(), label: `城市视图： ${city.name}` });
+    const restored = history.state?.cvState?.cityId === city.id ? history.state.cvState : null;
     if (!same) {
       render(cv.dock, m, {
+        initialCompareSet: restored?.compareSet || "size",
+        onStateChange: () => saveHistoryViewState(false),
         onClose: () => leave(true),
         onState: (idx) => { leave(false); app.selectState(idx, { fly: true }); },
         onPeer: (id) => openCityView(app.cityById.get(id)),
@@ -143,6 +161,8 @@ export async function install(app) {
     if (cv.section) {
       goToSection(cv.dock, cv.section);
       cv.section = null;
+    } else if (restored?.section && (restored.section !== "citizens" || restored.scrollTop > 0)) {
+      goToSection(cv.dock, restored.section, { offset: restored.offset || 0 });
     }
 
     cv.highlight = {
@@ -156,7 +176,7 @@ export async function install(app) {
     // After the caller's own camera move (main.js selectCity(…, {fly: true}) flies to the city right after
     // calling the panel), so the metro framing wins.
     if (fit) queueMicrotask(() => { if (cv.model === m) fitMetro(m); });
-    app.hash.update();
+    (app.hash.soon || app.hash.update)();
     app.requestDraw();
     if (!cv.timer) startAnim();
     if (!same) {
@@ -320,7 +340,7 @@ export async function install(app) {
       document.body.classList.add("cv-on");
       if (app.w.resources && !app.state.showResources) {
         cv.resForced = true;
-        app.setShowResources(true);
+        app.setShowResources(true, { silent: true });
       }
       if (app.state.selectedCity !== city) app.selectCity(city, { fly: false }); // → app.panels.city → show()
       else {
@@ -355,7 +375,7 @@ export async function install(app) {
         cv.highlight = null;
         if (cv.resForced) {
           cv.resForced = false;
-          if (app.state.showResources) app.setShowResources(false);
+          if (app.state.showResources) app.setShowResources(false, { silent: true });
         }
         if (cv.restoreCam && cv.prevCam) {
           const p = cv.prevCam;

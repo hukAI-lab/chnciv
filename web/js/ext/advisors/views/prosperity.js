@@ -14,28 +14,31 @@ export function mount(ctx) {
   const { app, data, el, link } = ctx;
   const n = data.nat;
   const { states, metros, counties } = data.levels;
+  const hasUnemp = fin(n.unemployment) || states.rows.some((r) => fin(r.v.unemployment)) || metros.rows.some((r) => fin(r.v.unemployment));
 
   el.insertAdjacentHTML("beforeend", tiles([
     { label: `人均可支配收入（${n.income_year || 2024}）`, value: dollars(n.median_income), sub: "元/人·年 · 2024 统计公报" },
     { label: `住宅均价（${n.home_year || 2024}）`, value: `${dollars(n.home_value)} 元/平方米`, sub: "2024 文化民生表" },
-    { label: "失业率", value: pct(n.unemployment), sub: data.vintage },
+    hasUnemp
+      ? { label: "失业率", value: pct(n.unemployment), sub: data.vintage }
+      : { label: `城乡收入比（${n.poverty_year || 2024}）`, value: fin(n.poverty) ? fmtShort("ratio", n.poverty) : "–", sub: fin(n.urban_income) && fin(n.rural_income) ? `城镇 ${dollars(n.urban_income)} ÷ 农村 ${dollars(n.rural_income)}` : "2024 统计公报" },
   ]));
 
   // --- income vs home value -------------------------------------------------------------------------------------
-  const aBody = section(el, { title: "收入与住宅均价", note: "横轴为年人均可支配收入，纵轴为每平方米住宅均价。颜色表示每平方米均价与年收入之比。拖动框选可在地图高亮。" });
+  const aBody = section(el, { title: "收入与住宅均价", note: "横轴为 2024 年人均可支配收入，纵轴为每平方米住宅均价。当前公开数据无全国分县住宅均价实测，为避免跨级混算（如将省级房价与市级收入配对），本节仅在同级城市与省级开展；地图参考底图仍可浏览。" });
   const aCtl = document.createElement("div");
   aCtl.className = "adv-row";
   aBody.appendChild(aCtl);
-  let level = counties ? "counties" : "metros";
-  segmented(aCtl, { label: "地区", value: level, options: [...(counties ? [{ value: "counties", label: "县级行政区" }] : []), { value: "metros", label: "城市" }], onChange: (v) => { level = v; drawAfford(); } });
-  for (const [id, label] of [["income", "收入滤镜"], ["home", "住宅均价滤镜"]]) {
+  let level = "metros";
+  segmented(aCtl, { label: "地区", value: level, options: [{ value: "metros", label: "城市" }, { value: "states", label: "省级行政区" }], onChange: (v) => { level = v; drawAfford(); } });
+  for (const [id, label] of [["income", "收入参考底图"], ["home", "住宅均价参考底图"]]) {
     const b = lensButton(app, id, label);
     if (b) aCtl.appendChild(b);
   }
   const ratioDomain = [0, 1];
   const ratioColor = colorScale({ type: "seq", domain: ratioDomain, ramp: RAMPS.heat });
   const lv = () => data.levels[level];
-  const inc = (r) => (level === "counties" ? r.v.income : r.v.median_income);
+  const inc = (r) => r.v.median_income;
   const ratioOf = (r) => (fin(r.v.home_value) && fin(inc(r)) && inc(r) > 0 ? r.v.home_value / inc(r) : null);
   const scatter = createScatter(aBody, {
     height: 310, points: [],
@@ -82,83 +85,126 @@ export function mount(ctx) {
   }
   drawAfford();
 
-  // --- poverty --------------------------------------------------------------------------------------------------
+  // --- poverty (urban/rural income ratio, level-matched) -------------------------------------------------------
   let povHist = null;
-  if (counties) {
-    const pBody = section(el, { title: "城乡收入比", note: "城镇居民人均可支配收入除以农村居民人均可支配收入。悬停图表可在地图定位。" });
+  let povLevel = "states";
+  const povCountyRows = counties ? counties.rows.filter((r) => fin(r.v.poverty)) : [];
+  const povMetroRows = metros.rows.filter((r) => fin(r.v.poverty));
+  const povStateRows = states.rows.filter((r) => fin(r.v.poverty));
+  const povOpts = [
+    ...(povStateRows.length ? [{ value: "states", label: `省级 (${povStateRows.length})` }] : []),
+    ...(povMetroRows.length ? [{ value: "metros", label: `城市 (${povMetroRows.length})` }] : []),
+    ...(povCountyRows.length ? [{ value: "counties", label: `区县实测 (${povCountyRows.length})` }] : []),
+  ];
+  let povTable = null;
+  const povLv = () => data.levels[povLevel];
+  if (povOpts.length) {
+    povLevel = povOpts[0].value;
+    const pBody = section(el, { title: "城乡收入比", note: "2024 年同级城镇居民人均可支配收入 ÷ 农村居民人均可支配收入（直接按本级公报/年鉴原表计算，仅对同级实测地区排位）。" });
     const pCtl = document.createElement("div");
     pCtl.className = "adv-row";
     pBody.appendChild(pCtl);
-    const lb = lensButton(app, "poverty", "城乡收入比滤镜");
+    segmented(pCtl, { label: "层级", value: povLevel, options: povOpts, onChange: (v) => { povLevel = v; drawPov(); } });
+    const lb = lensButton(app, "poverty", "城乡收入比参考底图");
     if (lb) pCtl.appendChild(lb);
+    const pNote = document.createElement("p");
+    pNote.className = "adv-note";
+    pBody.appendChild(pNote);
     const pHost = document.createElement("div");
     pBody.appendChild(pHost);
-    const usPov = (() => {
-      let a = 0, w = 0;
-      for (const r of counties.rows) if (fin(r.v.poverty) && fin(r.v.population)) { a += r.v.poverty * r.v.population; w += r.v.population; }
-      return w ? a / w : null;
-    })();
-    povHist = histogram(pHost, {
-      values: counties.rows.map((r) => ({ key: r.key, v: r.v.poverty, w: r.v.population })), bins: 30, domain: [1, Math.max(1.1, ...counties.rows.map((r) => r.v.poverty || 0))], height: 120,
-      fmt: (v) => fmtShort("ratio", v), unitLabel: "县级行政区", label: "县级城乡收入比的分布",
-      colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: RAMPS.heat })(t),
-      markers: fin(usPov) ? [{ v: usPov, label: `县级人口加权均值 ${fmtShort("ratio", usPov)}` }] : [],
-      onHover: (bin) => link.hover(bin ? rowsHighlight(counties, bin.keys.map((k) => counties.byKey.get(k)), { dim: true }) : null),
-    });
-    const povTable = createTable(pBody, {
-      caption: "各县城乡收入比", rank: true, maxHeight: 240, rows: counties.rows.filter((r) => fin(r.v.poverty)), search: "搜索县级行政区",
+    const povInc = (r) => (povLevel === "counties" ? r.v.income : r.v.median_income);
+    povTable = createTable(pBody, {
+      caption: "同级城乡收入比", rank: true, maxHeight: 240, rows: [], search: "搜索地区（保留全量名次）",
       columns: [
-        { key: "name", label: "县级行政区", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
+        { key: "name", label: "地区", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
         { key: "population", label: "人口", value: (r) => r.v.population, text: (r) => count3(r.v.population) },
-        { key: "poverty", label: "城乡收入比", value: (r) => r.v.poverty, text: (r) => fmtShort("ratio", r.v.poverty), bar: { max: 4, color: "rgba(232,119,74,.4)" } },
-        { key: "income", label: "可支配收入", value: (r) => r.v.income, text: (r) => money(r.v.income) },
+        {
+          key: "poverty", label: "城乡收入比", value: (r) => r.v.poverty,
+          text: (r) => (fin(r.v.poverty) ? `×${r.v.poverty.toFixed(2)}` : "–"),
+          tip: (r) => {
+            if (!fin(r.v.poverty)) return "";
+            const src = povLevel === "states" ? app.data.states?.[r.ref] : povLevel === "metros" ? r.ref : null;
+            if (fin(src?.urban_income) && fin(src?.rural_income)) {
+              return `${r.name} 2024 年：城镇 ${dollars(src.urban_income)} ÷ 农村 ${dollars(src.rural_income)} = ${r.v.poverty.toFixed(3)} 倍`;
+            }
+            return `${r.name}：${r.v.poverty.toFixed(3)} 倍`;
+          },
+          bar: { max: 3.5, color: "rgba(232,119,74,.4)" },
+        },
+        { key: "income", label: "可支配收入", value: povInc, text: (r) => money(povInc(r)) },
       ],
       sort: { key: "poverty", dir: "desc" },
-      onHover: (r) => link.hover(r ? rowsHighlight(counties, [r]) : null),
-      onClick: (r) => counties.focus(r),
+      onHover: (r) => link.hover(r ? rowsHighlight(povLv(), [r]) : null),
+      onClick: (r) => povLv().focus(r),
     });
+    function drawPov() {
+      const L = povLv();
+      const rows = L.rows.filter((r) => fin(r.v.poverty));
+      pNote.textContent = povLevel === "states"
+        ? "省级直接按同年省级城镇收入 ÷ 农村收入计算（如贵州 44,558 ÷ 15,856 ≈ 2.810 倍），不采用下辖县加权。"
+        : povLevel === "metros"
+          ? `仅包含 2024 年原表同时披露城镇与农村收入的 ${rows.length} 座城市。`
+          : `仅包含有 2024 年区县城镇/农村收入实测的 ${rows.length} 个区（其余区县暂缺分县实测，不参与县级排位）。`;
+      pHost.innerHTML = "";
+      const maxPov = Math.max(2.6, ...rows.map((r) => r.v.poverty || 0));
+      povHist = histogram(pHost, {
+        values: rows.map((r) => ({ key: r.key, v: r.v.poverty, w: r.v.population })), bins: Math.min(20, Math.max(6, rows.length)), domain: [1, maxPov], height: 110,
+        fmt: (v) => fmtShort("ratio", v), unitLabel: L.label, label: `${L.label}城乡收入比分布`,
+        colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: RAMPS.heat })(t),
+        markers: fin(n.poverty) ? [{ v: n.poverty, label: `全国 ${fmtShort("ratio", n.poverty)}` }] : [],
+        onHover: (bin) => link.hover(bin ? rowsHighlight(L, bin.keys.map((k) => L.byKey.get(k)), { dim: true }) : null),
+      });
+      povTable.setRows(rows);
+    }
+    drawPov();
     ctx.cleanup(() => povTable.destroy());
   }
 
-  // --- rent -----------------------------------------------------------------------------------------------------
-  const rBody = section(el, { title: "城市租金收入比", note: `城市榜覆盖 ${count3(METRO_MIN)} 人及以上，缺测城市留空。` });
-  const rentRows = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: `${dollars(x.r.v.median_rent)}/月`, value: x.v, text: pct(x.v), row: x.r }));
-  const rOpts = { onHover: (r) => link.hover(r ? rowsHighlight(metros, [r.row]) : null), onClick: (r) => metros.focus(r.row) };
+  // --- rent & unemployment (only shown when observations exist) ------------------------------------------------
   const hi = topBy(metros.rows, (r) => r.v.rent_burden, { n: 10, min: METRO_MIN });
   const lo = topBy(metros.rows, (r) => r.v.rent_burden, { n: 5, min: METRO_MIN, asc: true });
-  const rmax = Math.max(...hi.map((x) => x.v));
-  rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">较高</h4>`);
-  barList(rBody, { ...rOpts, rows: rentRows(hi), max: rmax, ariaLabel: "较高租金收入比" });
-  rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">较低</h4>`);
-  barList(rBody, { ...rOpts, rows: rentRows(lo), max: rmax, ariaLabel: "较低租金收入比" });
-
-  // --- unemployment ---------------------------------------------------------------------------------------------
-  const uBody = section(el, { title: "失业率", note: `失业人口占劳动力人口的比例。城市榜覆盖 ${count3(BIG_METRO)} 人及以上，缺测留空。` });
-  const uHost = document.createElement("div");
-  let uLevel = "states";
-  segmented(uBody, { label: "地区", value: uLevel, options: [{ value: "states", label: "省级行政区" }, { value: "metros", label: "主要城市" }], onChange: (v) => { uLevel = v; drawU(); } });
-  uBody.appendChild(uHost);
-  function drawU() {
-    uHost.innerHTML = "";
-    const lvU = uLevel === "states" ? states : metros;
-    const min = uLevel === "states" ? 0 : BIG_METRO;
-    const high = topBy(lvU.rows, (r) => r.v.unemployment, { n: 8, min });
-    const low = topBy(lvU.rows, (r) => r.v.unemployment, { n: 8, min, asc: true });
-    const max = Math.max(...high.map((x) => x.v));
-    const mk = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: uLevel === "metros" ? x.r.sub : "", value: x.v, text: pct(x.v), tone: x.v > n.unemployment * 1.03 ? "bad" : x.v < n.unemployment * 0.97 ? "good" : null, row: x.r }));
-    const o = { max, onHover: (r) => link.hover(r ? rowsHighlight(lvU, [r.row]) : null), onClick: (r) => lvU.focus(r.row) };
-    uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">最高</h4>`);
-    barList(uHost, { ...o, rows: mk(high) });
-    uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">最低</h4>`);
-    barList(uHost, { ...o, rows: mk(low) });
+  if (hi.length || lo.length) {
+    const rBody = section(el, { title: "城市租金收入比", note: `城市榜覆盖 ${count3(METRO_MIN)} 人及以上，缺测城市留空。` });
+    const rentRows = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: `${dollars(x.r.v.median_rent)}/月`, value: x.v, text: pct(x.v), row: x.r }));
+    const rOpts = { onHover: (r) => link.hover(r ? rowsHighlight(metros, [r.row]) : null), onClick: (r) => metros.focus(r.row) };
+    const rmax = Math.max(...hi.map((x) => x.v));
+    rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">较高</h4>`);
+    barList(rBody, { ...rOpts, rows: rentRows(hi), max: rmax, ariaLabel: "较高租金收入比" });
+    rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">较低</h4>`);
+    barList(rBody, { ...rOpts, rows: rentRows(lo), max: rmax, ariaLabel: "较低租金收入比" });
   }
-  drawU();
+
+  if (hasUnemp) {
+    const uBody = section(el, { title: "失业率", note: `失业人口占劳动力人口的比例。城市榜覆盖 ${count3(BIG_METRO)} 人及以上，缺测留空。` });
+    const uHost = document.createElement("div");
+    let uLevel = "states";
+    segmented(uBody, { label: "地区", value: uLevel, options: [{ value: "states", label: "省级行政区" }, { value: "metros", label: "主要城市" }], onChange: (v) => { uLevel = v; drawU(); } });
+    uBody.appendChild(uHost);
+    function drawU() {
+      uHost.innerHTML = "";
+      const lvU = uLevel === "states" ? states : metros;
+      const min = uLevel === "states" ? 0 : BIG_METRO;
+      const high = topBy(lvU.rows, (r) => r.v.unemployment, { n: 8, min });
+      const low = topBy(lvU.rows, (r) => r.v.unemployment, { n: 8, min, asc: true });
+      const max = Math.max(...high.map((x) => x.v));
+      const mk = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: uLevel === "metros" ? x.r.sub : "", value: x.v, text: pct(x.v), tone: x.v > n.unemployment * 1.03 ? "bad" : x.v < n.unemployment * 0.97 ? "good" : null, row: x.r }));
+      const o = { max, onHover: (r) => link.hover(r ? rowsHighlight(lvU, [r.row]) : null), onClick: (r) => lvU.focus(r.row) };
+      uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">最高</h4>`);
+      barList(uHost, { ...o, rows: mk(high) });
+      uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">最低</h4>`);
+      barList(uHost, { ...o, rows: mk(low) });
+    }
+    drawU();
+  }
+
+  if (!hi.length && !lo.length && !hasUnemp) {
+    el.insertAdjacentHTML("beforeend", `<p class="adv-callout">月租金、租金收入比及城镇调查失业率在当前公开数据集中尚无分省/分市有效观测，相关空榜与顶栏入口已隐藏。</p>`);
+  }
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["cn_economy", "cn_culture", "cn_census"], [
     `人均可支配收入为 2024 年各地统计公报与年鉴（cn_economy），住宅均价为 2024 年文化与民生扩展数据（cn_culture）。县级资料口径见 ${esc(data.countyVintage)}。`,
-    "住宅均价以元/平方米计。",
-    "租金和失业数据按实际覆盖范围展示。",
-    "城乡收入比采用同一统计地区、同一原表记录的两项收入。",
+    "住宅均价以元/平方米计。排行与散点仅纳入层级匹配的实测地区。",
+    "城乡收入比直接采用同级原表城镇收入 ÷ 农村收入。",
     ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} 个县级行政区暂无可高亮地格。`] : []),
   ]));
 
@@ -168,9 +214,10 @@ export function mount(ctx) {
       const r = h.cell >= 0 ? l.rowAtCell(h.cell) : null;
       scatter.setHot(r ? r.key : null);
       affTable.setHot(r ? r.key : null);
-      if (povHist && counties) {
-        const c = h.cell >= 0 ? counties.rowAtCell(h.cell) : null;
-        povHist.setHot(c ? povHist.binOf(c.v.poverty)?.i ?? null : null);
+      if (povHist) {
+        const pL = povLv();
+        const c = h.cell >= 0 ? pL.rowAtCell(h.cell) : null;
+        povHist.setHot(c && fin(c.v.poverty) ? povHist.binOf(c.v.poverty)?.i ?? null : null);
       }
     },
     onEscape() {

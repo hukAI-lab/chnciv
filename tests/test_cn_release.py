@@ -262,7 +262,84 @@ class ChinaReleaseTests(unittest.TestCase):
                 if entry.get("retrieved") is not None:
                     self.assertRegex(entry["retrieved"], r"^\d{4}-\d{2}-\d{2}$")
                     dated += 1
-        self.assertEqual(dated, 4)
+        self.assertEqual(dated, 6)
+
+    def test_post_launch_9_ux_and_data_trust_fixes(self):
+        counties = self.data["counties"]
+        cols = {k: i for i, k in enumerate(counties["columns"])}
+        rows_by_g = {r[cols["geoid"]]: (i, r) for i, r in enumerate(counties["rows"])}
+        prov = counties["provenance"]
+        cities = {c["id"]: c for c in self.data["cities"]}
+        states = {s["fips"]: s for s in self.data["states"]}
+        lenses = {l["id"]: l for l in self.data["lenses"]["lenses"]}
+
+        # 1. Real county observations vs parent-level reference fallbacks
+        self.assertEqual(prov["counts"]["income"]["county"], 16)
+        self.assertEqual(prov["counts"]["home_value"]["county"], 0)
+        self.assertEqual(prov["counts"]["broadband"]["county"], 0)
+        self.assertEqual(prov["counts"]["commute"]["county"], 0)
+        self.assertEqual(prov["counts"]["uninsured"]["county"], 0)
+        self.assertEqual(prov["counts"]["amenities"]["county"], 0)
+        dc_i, dc = rows_by_g["110101"]
+        fs_i, fs = rows_by_g["110111"]
+        gs_i, gs = rows_by_g["320508"]
+        self.assertEqual((dc[cols["income"]], prov["levels"]["income"][dc_i]), (99_661, "c"))
+        self.assertEqual((fs[cols["income"]], prov["levels"]["income"][fs_i]), (55_108, "c"))
+        self.assertEqual(cities["110000"]["median_income"], 85_415)
+        self.assertEqual((gs[cols["income"]], prov["levels"]["income"][gs_i]), (77_524, "m"))
+        self.assertEqual((gs[cols["home_value"]], prov["levels"]["home_value"][gs_i]), (11_163.0, "p"))
+        self.assertIn("obsTooltip", (WEB / "js/ext/advisors/core/data.js").read_text(encoding="utf-8"))
+        self.assertIn("本区暂无数据", (WEB / "js/ext/cityView/screen.js").read_text(encoding="utf-8"))
+
+        # 2. Hangzhou 2021 new-boundary census alignment, Guizhou direct provincial poverty, commute wording, Taiwan disasters, commerce labels
+        hz_expected = {
+            "330102": 1_323_467, "330105": 1_120_985, "330106": 1_112_992, "330108": 503_859,
+            "330109": 2_011_699, "330110": 1_226_673, "330111": 832_017, "330112": 634_555,
+            "330113": 1_175_841, "330114": 769_150, "330122": 453_106, "330127": 328_957, "330182": 442_709,
+        }
+        for g, expected_pop in hz_expected.items():
+            self.assertEqual(rows_by_g[g][1][cols["population"]], expected_pop)
+        self.assertEqual(sum(hz_expected.values()), 11_936_010)
+        self.assertEqual(rows_by_g["330110"][1][cols["population"]] + rows_by_g["330113"][1][cols["population"]], 2_402_514)
+        self.assertAlmostEqual(states["52"]["poverty"], 44558 / 15856, places=5)
+        self.assertIn("2023 年观测", lenses["commute"]["description"])
+        self.assertIn("2024 年报告", lenses["commute"]["description"])
+        self.assertIn("所属城市平均", lenses["commute"]["description"])
+        tw_i, _ = rows_by_g["710000"]
+        self.assertEqual(prov["unit_level"].get("710000"), "province")
+        self.assertEqual(prov["levels"]["disasters"][tw_i], "p")
+        commerce_js = (WEB / "js/ext/advisors/views/commerce.js").read_text(encoding="utf-8")
+        self.assertIn("按主导方式归类", commerce_js)
+        self.assertIn("锚点直线距离", commerce_js)
+
+        # 3. Table search rank preservation & empty board/axis guards
+        table_js = (WEB / "js/ext/advisors/core/table.js").read_text(encoding="utf-8")
+        self.assertIn("rankMap", table_js)
+        self.assertIn("data-clear-search", table_js)
+        self.assertIn("序号", table_js)
+        self.assertIn("hasUnemp", (WEB / "js/ui/topbar.js").read_text(encoding="utf-8"))
+        self.assertIn("相关空榜与顶栏入口已隐藏", (WEB / "js/ext/advisors/views/prosperity.js").read_text(encoding="utf-8"))
+        explorer_js = (WEB / "js/ext/advisors/views/explorer.js").read_text(encoding="utf-8")
+        self.assertIn("validCount", explorer_js)
+        self.assertIn("data-clear-filters", explorer_js)
+
+        # 4. Topbar county search, expandable counties table, unified province search
+        search_js = (WEB / "js/app/search.js").read_text(encoding="utf-8")
+        self.assertIn('kind: "county"', search_js)
+        self.assertIn("data-toggle-counties", (WEB / "js/ext/cityView/screen.js").read_text(encoding="utf-8"))
+        self.assertIn("resolveProvinceAbbr", (WEB / "js/ext/advisors/views/energy.js").read_text(encoding="utf-8"))
+
+        # 5 & 6. Cross-city Back/Forward cvState & shareable res toggle
+        self.assertIn("history.replaceState(history.state", (WEB / "js/app/api.js").read_text(encoding="utf-8"))
+        self.assertIn("cvState", (WEB / "js/ext/cityView/index.js").read_text(encoding="utf-8"))
+        main_js = (WEB / "js/main.js").read_text(encoding="utf-8")
+        self.assertIn('url.register("res"', main_js)
+
+        # 7, 8 & 9. Mobile minimap offset, land "other" highlight, help Tab trap
+        self.assertIn("--lens-area-h", main_js)
+        self.assertIn("--lens-area-h", (WEB / "css/style.css").read_text(encoding="utf-8"))
+        self.assertIn('best = "other"', (WEB / "js/ext/advisors/views/land.js").read_text(encoding="utf-8"))
+        self.assertIn("e.shiftKey", (WEB / "js/app/help.js").read_text(encoding="utf-8"))
 
     def test_catalog_cross_references_and_files(self):
         entries = self.data["sources"]

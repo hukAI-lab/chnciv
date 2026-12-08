@@ -5,6 +5,7 @@ import { barList, shareBar, stackedBars, sizeLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { section, tiles, chips, sourcesHtml } from "../core/view.js";
 import { frameBox, focusPoint } from "../core/frame.js";
+import { resolveProvinceAbbr } from "../core/data.js";
 import { glyph } from "../../../ui/icon.js";
 
 const GROUPS = [
@@ -115,11 +116,23 @@ export function mount(ctx) {
   const tBody = section(el, { title: "地点", note: "列出符合筛选条件的资源点。悬停查看地图位置，点击可定位。" });
   const sizeSort = (r) => (isMW(r.type) && fin(r.value) ? r.value : null);
   const itemStateLabel = (r) => (r.state_shares ? Object.keys(r.state_shares).join("/") : r.state ? r.state : r.offshore ? "离岸" : "–");
+  const itemStateSearch = (r) => {
+    const abbrs = r.state_shares ? Object.keys(r.state_shares) : r.state ? [r.state] : [];
+    return abbrs.map((a) => data.provAlias?.get(a)?.text || a).join(" ");
+  };
   const itemMatchesState = (it, abbr) => it.state === abbr || !!(it.state_shares && Object.prototype.hasOwnProperty.call(it.state_shares, abbr));
   const table = createTable(tBody, {
     caption: "入图资源点",
-    search: "搜索地点、省级行政区或运营单位",
-    searchText: (r) => `${r.name} ${itemStateLabel(r)} ${r.detail || ""} ${typeById.get(r.type)?.name || ""}`,
+    search: "搜索地点、省级行政区（全称/简称）或运营单位",
+    searchText: (r) => `${r.name} ${itemStateLabel(r)} ${itemStateSearch(r)} ${r.detail || ""} ${typeById.get(r.type)?.name || ""}`,
+    matchRow: (r, q, tokens) => {
+      if (tokens.length === 1) {
+        const abbr = resolveProvinceAbbr(data.provAlias, q);
+        if (abbr) return itemMatchesState(r, abbr);
+      }
+      const hay = `${r.name} ${itemStateLabel(r)} ${itemStateSearch(r)} ${r.detail || ""} ${typeById.get(r.type)?.name || ""}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    },
     rank: true,
     columns: [
       { key: "name", label: "地点", align: "l", width: "minmax(0,1.7fr)", value: (r) => r.name, html: (r) => `<span class="ic">${glyph(typeById.get(r.type), 13)}</span>${esc(r.name)}` },

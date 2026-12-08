@@ -20,6 +20,7 @@ export function createTable(host, opts) {
   let cols = visibleCols();
   let all = opts.rows || [];
   let view = [];
+  let rankMap = new Map();
   let sort = opts.sort || null;
   let query = "";
   let hot = null, sel = null;
@@ -41,11 +42,22 @@ export function createTable(host, opts) {
   const input = root.querySelector(".adv-tsearch input");
   const cnt = root.querySelector(".adv-tsearch .cnt");
 
-  const template = () => `${opts.rank ? "26px " : ""}${cols.map((c) => c.width || (c.align === "l" ? "minmax(0,1.6fr)" : "minmax(0,1fr)")).join(" ")}`;
+  const isRankMode = () => {
+    if (!opts.rank) return false;
+    if (opts.rank === "index") return false;
+    const c = sort && allCols.find((x) => x.key === sort.key);
+    return !c || c.align !== "l";
+  };
+  const template = () => `${opts.rank ? "36px " : ""}${cols.map((c) => c.width || (c.align === "l" ? "minmax(0,1.6fr)" : "minmax(0,1fr)")).join(" ")}`;
 
   function renderHead() {
     root.style.setProperty("--cols", template());
-    head.innerHTML = `${opts.rank ? `<span class="th r" role="columnheader">#</span>` : ""}${cols.map((c) => {
+    const rkHead = opts.rank
+      ? (isRankMode()
+        ? `<span class="th r" role="columnheader" title="当前统计范围内的全量名次（搜索仅筛选可见行，不改变名次；并列同序）">名次</span>`
+        : `<span class="th r" role="columnheader" title="当前列表行号">序号</span>`)
+      : "";
+    head.innerHTML = `${rkHead}${cols.map((c) => {
       const s = sort?.key === c.key ? sort.dir : null;
       return `<span class="th ${c.align === "l" ? "l" : "r"}" role="columnheader" aria-sort="${s === "asc" ? "ascending" : s === "desc" ? "descending" : "none"}">
         <button type="button" data-sort="${esc(c.key)}" title="${esc(c.title || `按${c.label}`)}">${c.short ? c.short : esc(c.label)}${s ? `<span class="arr" aria-hidden="true">${s === "asc" ? "▲" : "▼"}</span>` : ""}</button></span>`;
@@ -53,14 +65,12 @@ export function createTable(host, opts) {
   }
 
   function compute() {
-    const q = query.trim().toLowerCase();
-    const txt = opts.searchText || ((r) => `${r.full || r.name || ""} ${r.name || ""} ${r.sub || ""}`);
-    view = q ? all.filter((r) => txt(r).toLowerCase().includes(q)) : [...all];
-    const c = sort && cols.find((x) => x.key === sort.key);
+    const ordered = [...all];
+    const c = sort && allCols.find((x) => x.key === sort.key);
+    const val = c ? (c.value || ((r) => r[c.key])) : null;
     if (c) {
       const dir = sort.dir === "asc" ? 1 : -1;
-      const val = c.value || ((r) => r[c.key]);
-      view.sort((a, b) => {
+      ordered.sort((a, b) => {
         const va = val(a), vb = val(b);
         const na = va == null || (typeof va === "number" && !fin(va)), nb = vb == null || (typeof vb === "number" && !fin(vb));
         if (na || nb) return na === nb ? 0 : na ? 1 : -1; // nulls last either way
@@ -68,6 +78,32 @@ export function createTable(host, opts) {
         return dir * (va - vb);
       });
     }
+    // Preserve full-scope competition rank (1, 2, 2, 4) across search filters; null values receive no rank.
+    rankMap = new Map();
+    if (opts.rank && isRankMode()) {
+      let prevVal = null, prevRank = 0;
+      ordered.forEach((r, idx) => {
+        const v = val ? val(r) : null;
+        const isNull = val && (v == null || (typeof v === "number" && !fin(v)));
+        if (isNull) {
+          rankMap.set(keyOf(r), null);
+        } else if (typeof v === "number" && idx > 0 && prevVal === v) {
+          rankMap.set(keyOf(r), prevRank);
+        } else {
+          prevRank = idx + 1;
+          prevVal = v;
+          rankMap.set(keyOf(r), prevRank);
+        }
+      });
+    }
+    const q = query.trim().toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const txt = opts.searchText || ((r) => r.search || `${r.full || r.name || ""} ${r.name || ""} ${r.sub || ""}`);
+    view = tokens.length ? ordered.filter((r) => {
+      if (typeof opts.matchRow === "function") return opts.matchRow(r, q, tokens);
+      const hay = txt(r).toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    }) : ordered;
     if (cnt) cnt.textContent = `${view.length.toLocaleString("en-US")} / ${all.length.toLocaleString("en-US")}`;
     const maxH = opts.maxHeight || 340;
     const h = Math.min(maxH, Math.max(rowH * 2, view.length * rowH + 2));
@@ -83,12 +119,14 @@ export function createTable(host, opts) {
     const b = Math.min(view.length, Math.ceil((top + h) / rowH) + 6);
     if (!force && a === drawn.a && b === drawn.b) return;
     drawn = { a, b };
+    const rankMode = isRankMode();
     let html = "";
     for (let i = a; i < b; i++) {
       const r = view[i];
       const k = String(keyOf(r));
       const cls = `adv-tr${k === String(hot) ? " hot" : ""}${sel?.has(keyOf(r)) ? " sel" : ""}`;
-      html += `<div class="${cls}" role="row" data-i="${i}" data-key="${esc(k)}" tabindex="-1" style="top:${i * rowH}px;height:${rowH}px">${opts.rank ? `<span class="td r rk" role="cell">${i + 1}</span>` : ""}${cols.map((c) => {
+      const rkVal = opts.rank ? (rankMode ? (rankMap.get(keyOf(r)) ?? "–") : i + 1) : null;
+      html += `<div class="${cls}" role="row" data-i="${i}" data-key="${esc(k)}" tabindex="-1" style="top:${i * rowH}px;height:${rowH}px">${opts.rank ? `<span class="td r rk" role="cell">${rkVal}</span>` : ""}${cols.map((c) => {
         let inner = c.html ? c.html(r) : esc(c.text ? c.text(r) : r[c.key] ?? "–");
         if (c.bar) {
           const v = (c.value || ((x) => x[c.key]))(r);
@@ -99,7 +137,16 @@ export function createTable(host, opts) {
         return `<span class="td ${c.align === "l" ? "l" : "r"}${c.bar ? " hasbar" : ""}" role="cell"${tip ? ` title="${esc(tip)}"` : ""}>${inner}</span>`;
       }).join("")}</div>`;
     }
-    space.innerHTML = html || `<div class="adv-empty pad">${esc(opts.empty || "暂无记录。")}</div>`;
+    if (!html) {
+      if (query.trim()) {
+        html = `<div class="adv-empty pad">未找到与“${esc(query.trim())}”匹配的记录。<button type="button" class="adv-mini" data-clear-search style="margin-left:8px">清空搜索</button></div>`;
+      } else if (typeof opts.emptyHtml === "function") {
+        html = opts.emptyHtml();
+      } else {
+        html = `<div class="adv-empty pad">${esc(opts.empty || "暂无记录。")}</div>`;
+      }
+    }
+    space.innerHTML = html;
   }
 
   body.addEventListener("scroll", rafThrottle(() => renderRows()), { passive: true });
@@ -134,6 +181,17 @@ export function createTable(host, opts) {
     opts.onHover?.(null);
   });
   body.addEventListener("click", (e) => {
+    if (e.target.closest("[data-clear-search]")) {
+      query = "";
+      if (input) { input.value = ""; input.focus(); }
+      body.scrollTop = 0;
+      compute();
+      return;
+    }
+    if (e.target.closest("[data-clear-filters]")) {
+      opts.onClearFilters?.();
+      return;
+    }
     const r = rowFromEvent(e);
     if (r) opts.onClick?.(r);
   });

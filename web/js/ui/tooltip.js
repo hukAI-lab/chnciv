@@ -55,7 +55,44 @@ function formatAdminLines(raw, o, i, city) {
   return out;
 }
 
-export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
+function lensObsSuffix(lens, raw, o, i, counties) {
+  if (!lens) return "";
+  const col = lens.ref_col;
+  if (!col) return "";
+  const k = raw.county[i];
+  const stName = o >= 0 ? raw.states[o]?.name : "";
+  const prov = counties?.provenance;
+  const lv = k >= 0 ? prov?.levels?.[col]?.[k] : null;
+  if (lv && lv !== ".") {
+    const meta = prov?.meta?.[col]?.[lv];
+    const yr = meta?.report_year ? `${meta.year}年观测、${meta.report_year}年报告` : meta?.year ? `${meta.year}` : "";
+    if (col === "disasters") {
+      return lv === "p" ? ` <span class="muted">（省级汇总，不与单县排位）</span>` : "";
+    }
+    if (col === "commute") {
+      const city = raw.counties[k]?.city || "所属城市";
+      return ` <span class="muted">（${esc(city)}平均 · ${esc(yr || "2023年观测、2024年报告")}）</span>`;
+    }
+    if (lv === "c") {
+      return ` <span class="muted">（区县实测${yr ? ` · ${esc(yr)}` : ""}）</span>`;
+    }
+    if (lv === "m") {
+      const city = raw.counties[k]?.city || "所属城市";
+      return ` <span class="muted">（本区暂无实测 · ${esc(city)}参考${yr ? ` · ${esc(yr)}` : ""}）</span>`;
+    }
+    if (lv === "p") {
+      return ` <span class="muted">（本区暂无实测 · ${esc(stName || "所属省级")}参考${yr ? ` · ${esc(yr)}` : ""}）</span>`;
+    }
+    if (lv === "x") {
+      return ` <span class="muted">（省/市合成参考${yr ? ` · ${esc(yr)}` : ""}）</span>`;
+    }
+  }
+  if (lens.id === "commute") return ` <span class="muted">（所属城市平均 · 2023年观测、2024年报告）</span>`;
+  if (lens.ref_layer) return ` <span class="muted">（参考底图 · 含市/省参考值）</span>`;
+  return "";
+}
+
+export function showCellTooltip(mx, my, w, i, lens, showResources = true, counties = null) {
   const raw = w.raw;
   const lines = [];
   const city = w.cityByCell.get(i);
@@ -76,7 +113,11 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
   const o = raw.owner[i];
   if (o >= 0) {
     lines.push(...formatAdminLines(raw, o, i, city));
-    if (lens) lines.push(`${glyph(lens, 13)} ${esc(lens.name)}: <b>${formatLensValue(lens, lens.values[i])}</b>`);
+    if (lens) {
+      const val = lens.values[i];
+      const suffix = val != null ? lensObsSuffix(lens, raw, o, i, counties) : "";
+      lines.push(`${glyph(lens, 13)} ${esc(lens.name)}: <b>${formatLensValue(lens, val)}</b>${suffix}`);
+    }
   } else if (o === FOREIGN) {
     lines.push(`<span class="muted">境外地区</span>`);
   }

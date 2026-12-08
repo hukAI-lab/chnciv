@@ -142,7 +142,7 @@ def full_row(rec: dict | None, nat: dict | None, reliable: bool) -> dict | None:
 # Only cite causes directly verifiable from local raw tables (counties.csv / city_members.csv).
 COVERAGE_REASONS = {
     "220500": "县级七普汇总包含行政代管的省直管梅河口市（220581，509,336 人），与市级 2020 公报差额完全一致",
-    "330100": "市县成员表中的 2021 年新设临平区（330113）、钱塘区（330114）在七普分县原表中缺测，县级汇总未包含两区人口",
+    "330100": "市民分组原表系按 2021 年区划调整前七普分县表汇总（9,962,374 人，未含原下城区、原江干区）；区县人口表已按 2021 年新区划七普公报校准至 11,936,010 人",
 }
 
 

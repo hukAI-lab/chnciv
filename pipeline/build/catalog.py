@@ -14,6 +14,8 @@ FILE_PROVENANCE = {
     "econ/areas.csv": ("https://www.stats.gov.cn/sj/zxfb/202602/t20260228_1962662.html", "2026-12-07"),
     "econ/population_series.csv": ("https://www.stats.gov.cn/sj/zxfb/202602/t20260228_1962662.html", "2026-12-07"),
     "econ/hmt_gdp_fx.csv": ("https://www.censtatd.gov.hk/en/web_table.html?id=340-46001", "2026-12-07"),
+    "econ/county_income.csv": ("https://tjj.beijing.gov.cn/", "2026-12-08"),
+    "census7/counties.csv": ("https://www.stats.gov.cn/sj/pcsj/rkpc/7rp/zk/indexch.htm", "2026-12-08"),
     "census7/citizen_groups.csv": ("https://www.stats.gov.cn/sj/pcsj/rkpc/7rp/zk/indexch.htm", "2026-12-07"),
 }
 

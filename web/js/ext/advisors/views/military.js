@@ -3,6 +3,7 @@ import { int } from "../core/fmt.js";
 import { barList } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { section, tiles, selectBox, sourcesHtml, frameBtn } from "../core/view.js";
+import { resolveProvinceAbbr } from "../core/data.js";
 
 export async function mount(ctx) {
   const { app, data, el, link } = ctx;
@@ -35,8 +36,16 @@ export async function mount(ctx) {
       <p>${esc(byComponent.get(site.component))} · ${esc(site.period)} · ${esc(site.state || "")}</p>${frameBtn()}</div>`;
   };
   const siteTable = createTable(list, {
-    caption: "公开历史遗迹", maxHeight: 260, rows: [], search: "搜索遗迹或时代",
-    searchText: (s) => `${s.name} ${s.period} ${s.state || ""}`,
+    caption: "公开历史遗迹", maxHeight: 260, rows: [], search: "搜索遗迹、省份或时代",
+    searchText: (s) => `${s.name} ${s.period} ${s.state ? (data.provAlias?.get(s.state)?.text || s.state) : ""}`,
+    matchRow: (s, q, tokens) => {
+      if (tokens.length === 1) {
+        const abbr = resolveProvinceAbbr(data.provAlias, q);
+        if (abbr) return s.state === abbr;
+      }
+      const hay = `${s.name} ${s.period} ${s.state ? (data.provAlias?.get(s.state)?.text || s.state) : ""}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    },
     columns: [
       { key: "name", label: "遗迹", align: "l", width: "minmax(0,2fr)", value: (s) => s.name },
       { key: "period", label: "时代", value: (s) => s.period },

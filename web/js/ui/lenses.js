@@ -239,7 +239,7 @@ export function initLensDock(opts) {
         title="${esc(c.description || c.name)} (${counts[k]} 格)"><i style="background:${esc(c.color || l.ramp[k] || "#888")}"></i><span>${esc(c.name)}</span></button>`).join("");
     legend.hidden = false;
     legend.innerHTML = `
-      <div class="lg-head"><span class="lg-ic">${glyph(l, 18)}</span><span class="title">${esc(l.name)}</span>
+      <div class="lg-head"><span class="lg-ic">${glyph(l, 18)}</span><span class="title">${esc(l.name)}${l.ref_layer ? ` <small class="muted" style="font-weight:500">· 参考层</small>` : ""}</span>
         <button class="icon-btn lg-more" aria-expanded="${legendExpanded}" aria-label="查看完整图例" title="详情">${legendExpanded ? "−" : "+"}</button>
         <button class="icon-btn lg-close" aria-label="关闭滤镜并返回地形" title="返回地形">${icon("close", "✕", { size: 11 })}</button></div>
       <div class="desc">${esc(l.description || l.unit || "")}</div>
@@ -294,7 +294,7 @@ export function initLensDock(opts) {
       : l.higher_is === "bad" ? `<span class="hib bad">▲ 较高表示较差</span>` : "";
     legend.hidden = false;
     legend.innerHTML = `
-      <div class="lg-head"><span class="lg-ic">${glyph(l, 18)}</span><span class="title">${esc(l.name)}</span>
+      <div class="lg-head"><span class="lg-ic">${glyph(l, 18)}</span><span class="title">${esc(l.name)}${l.ref_layer ? ` <small class="muted" style="font-weight:500">· 参考层</small>` : ""}</span>
         <button class="icon-btn lg-more" aria-expanded="${legendExpanded}" aria-label="查看完整图例" title="详情">${legendExpanded ? "−" : "+"}</button>
         <button class="icon-btn lg-close" aria-label="关闭滤镜并返回地形" title="返回地形">${icon("close", "✕", { size: 11 })}</button></div>
       <div class="desc">${esc(l.description || l.unit || "")}</div>

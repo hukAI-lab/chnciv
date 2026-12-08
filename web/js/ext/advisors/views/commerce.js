@@ -6,6 +6,7 @@ import { barList, shareBar, swatchLegend, sizeLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { section, tiles, segmented, sourcesHtml } from "../core/view.js";
 import { frameBox, focusPoint } from "../core/frame.js";
+import { resolveProvinceAbbr } from "../core/data.js";
 
 // Route colours by FAF mode (original palette: ochre road, iron rail, blue water, lilac air, sea-green mixed,
 // dark copper pipeline drawn dashed).
@@ -60,7 +61,7 @@ export async function mount(ctx) {
       else if (r.top_mode) modeTot[r.top_mode] = (modeTot[r.top_mode] || 0) + r.value_cny;
     }
     const modeParts = (trade.modes || []).map((m) => ({ key: m.id, label: m.name, value: modeTot[m.id] || 0, color: MODE_COLOR[m.id] || "#999", text: money((modeTot[m.id] || 0)) })).filter((p) => p.value > 0);
-    rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${routes.length} 条廊道的运输方式（按货值）</h4>`);
+    rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${routes.length} 条廊道货值（按主导方式归类，非分方式实测拆分）</h4>`);
     const modeBar = shareBar(rBody, {
       parts: modeParts,
       onHover: (p) => { api.modeHot = p ? p.key : null; redraw(); },
@@ -75,7 +76,7 @@ export async function mount(ctx) {
     const rHost = mk("div");
     rBody.appendChild(rHost);
     rBody.appendChild(rDetail);
-    rBody.insertAdjacentHTML("beforeend", `<p class="adv-note">${esc(trade.path_note || "")} 线宽表示货值，颜色表示主要运输方式，管道用虚线表示。</p>${swatchLegend((trade.modes || []).filter((m) => modeTot[m.id] > 0).map((m) => ({ label: m.name, color: MODE_COLOR[m.id] })))}`);
+    rBody.insertAdjacentHTML("beforeend", `<p class="adv-note">${esc(trade.path_note || "")} 线宽表示双向校准货值，颜色表示主导运输方式（按主导方式归类，非分方式实测拆分），管道用虚线表示。</p>${swatchLegend((trade.modes || []).filter((m) => modeTot[m.id] > 0).map((m) => ({ label: m.name, color: MODE_COLOR[m.id] })))}`);
 
     const routeHighlight = (r) => {
       const za = zoneById.get(r.a), zb = zoneById.get(r.b);
@@ -144,11 +145,11 @@ export async function mount(ctx) {
       rDetail.innerHTML = `<div class="adv-card-detail">
         <h4 class="adv-h4">#${r.rank} ${esc(zoneById.get(r.a)?.name || r.a)} ⇄ ${esc(zoneById.get(r.b)?.name || r.b)}</h4>
         ${tiles([
-          { label: "数值", value: money(r.value_cny), sub: "双向合计" },
+          { label: "货值", value: money(r.value_cny), sub: "双向合计（按主导方式归类）" },
           { label: "货运量", value: `${count3(r.tonnes)} 吨`, sub: "" },
-          { label: "里程", value: `${int(r.dist_km)} km`, sub: "" },
+          { label: "锚点直线距离", value: `${int(r.dist_km)} 公里`, sub: "省域锚点间大圆直线距离" },
         ])}
-        <p class="adv-note"><b>${parts.length ? "运输方式" : "主导运输方式"}：</b> ${parts.length ? parts.map(([m, s]) => `${esc(modeName.get(m) || m)} ${pct(s)}`).join(" · ") : `${esc(modeName.get(r.top_mode) || r.top_mode || "–")}（全方式校准货量）`}。<b>主要货物：</b> ${esc(comm[r.top_commodity] || "–")}。</p>
+        <p class="adv-note"><b>${parts.length ? "运输方式" : "主导运输方式"}：</b> ${parts.length ? parts.map(([m, s]) => `${esc(modeName.get(m) || m)} ${pct(s)}`).join(" · ") : `${esc(modeName.get(r.top_mode) || r.top_mode || "–")}（廊道按主导方式归类，非分方式实测拆分）`}。<b>主要货物：</b> ${esc(comm[r.top_commodity] || "–")}。</p>
         <button type="button" class="adv-mini" data-unpin>关闭</button></div>`;
       rDetail.querySelector("[data-unpin]").addEventListener("click", () => selectRoute(st.route));
     }
@@ -168,7 +169,15 @@ export async function mount(ctx) {
     const foreignTotal = (z) => fin(z.totals_cny?.import) && fin(z.totals_cny?.export) ? z.totals_cny.import + z.totals_cny.export : null;
     zTable = createTable(zBody, {
       caption: "省级物流区", rank: true, maxHeight: 260, search: "搜索物流区",
-      searchText: (z) => `${z.name} ${(z.states || []).join(" ")}`,
+      searchText: (z) => `${z.name} ${(z.states || []).map((a) => data.provAlias?.get(a)?.text || a).join(" ")}`,
+      matchRow: (z, q, tokens) => {
+        if (tokens.length === 1) {
+          const abbr = resolveProvinceAbbr(data.provAlias, q);
+          if (abbr) return (z.states || []).includes(abbr);
+        }
+        const hay = `${z.name} ${(z.states || []).map((a) => data.provAlias?.get(a)?.text || a).join(" ")}`.toLowerCase();
+        return tokens.every((t) => hay.includes(t));
+      },
       columns: [
         { key: "name", label: "物流区", align: "l", width: "minmax(0,1.9fr)", value: (z) => z.short || z.name, html: (z) => `${esc(z.short || z.name)} <span class="sub">${esc((z.states || []).join("–"))}</span>`, tip: (z) => z.name },
         { key: "within", label: "区内", value: (z) => z.totals_cny?.within, text: (z) => money((z.totals_cny?.within ?? NaN)), title: "起讫点均在本区" },

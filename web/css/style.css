@@ -502,14 +502,16 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   .lens-picker { width: auto; margin: 0 8px; max-height: 60vh; }
   .lp-body { grid-template-columns: 1fr; }
 
-  #minimap-wrap { display: none; bottom: 64px; left: 8px; }
+  #minimap-wrap { display: none; bottom: min(calc(var(--lens-area-h, 52px) + 8px), calc(100dvh - var(--topbar-h) - 180px)); left: 8px; z-index: 15; }
   body.minimap-on #minimap-wrap { display: block; }
   .minimap-toggle {
-    display: grid; place-items: center; position: fixed; left: 8px; bottom: 60px; z-index: 11; width: 38px; height: 38px; padding: 0;
+    display: grid; place-items: center; position: fixed; left: 8px; bottom: min(calc(var(--lens-area-h, 52px) + 8px), calc(100dvh - var(--topbar-h) - 48px)); z-index: 15; width: 38px; height: 38px; padding: 0;
     cursor: pointer; color: var(--gold-bright); border-radius: 50%;
   }
-  body.minimap-on .minimap-toggle { bottom: auto; top: 50px; }
-  body.panel-open .minimap-toggle, body.panel-open #minimap-wrap { display: none; }
+  body.minimap-on .minimap-toggle { bottom: auto; top: 50px; z-index: 16; }
+  body.panel-open .minimap-toggle, body.panel-open #minimap-wrap,
+  body.dock-open .minimap-toggle, body.dock-open #minimap-wrap,
+  body.panel-open #lens-area { display: none; }
 
   #city-panel {
     top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 55vh; height: 55dvh; z-index: 25;

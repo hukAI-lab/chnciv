@@ -1,8 +1,10 @@
 """County statistics in map order, including explicit survey coverage and geography."""
 
+import json
 import math
 import statistics
 from collections import Counter, defaultdict
+from pathlib import Path
 
 from ..core.geo import MapProjection, ring_contains
 from .world import PCT
@@ -14,6 +16,42 @@ from .disasters import COUNTY_RULE, hazard_statistics
 REQUIRES = ["_world", "cn_boundaries", "cn_landcover", "cn_census", "cn_economy", "cn_culture", "cn_hazards"]
 PRODUCES = ["counties.json"]
 LAND = ("forest", "crop", "pasture", "developed")
+PROVENANCE_COLS = ("income", "home_value", "poverty", "broadband", "commute", "uninsured", "amenities", "disasters")
+LEVEL_KEY = {"c": "county", "m": "city", "p": "province", "x": "mixed", ".": "null"}
+PROVENANCE_META = {
+    "income": {
+        "c": {"year": 2024, "source": "各区 2024 年国民经济和社会发展统计公报/统计年鉴"},
+        "m": {"year": 2024, "source": "所属城市 2024 年统计公报参考值"},
+        "p": {"year": 2024, "source": "所属省级 2024 年统计公报/年鉴参考值"},
+    },
+    "home_value": {
+        "m": {"year": 2024, "source": "所属城市 2024 年住宅均价参考值"},
+        "p": {"year": 2024, "source": "所属省级 2024 年住宅均价参考值"},
+    },
+    "poverty": {
+        "c": {"year": 2024, "source": "本区县 2024 年城镇/农村人均可支配收入比"},
+        "m": {"year": 2024, "source": "所属城市 2024 年城镇/农村人均可支配收入比参考值"},
+        "p": {"year": 2024, "source": "所属省级 2024 年城镇/农村人均可支配收入比参考值"},
+    },
+    "broadband": {
+        "p": {"year": 2024, "source": "所属省级 2024 年每百人固定宽带接入用户率参考值"},
+    },
+    "commute": {
+        "m": {"year": 2023, "report_year": 2024, "source": "所属城市平均、2023 年观测、2024 年报告（中规院）"},
+    },
+    "uninsured": {
+        "p": {"year": 2024, "source": "所属省级 2024 年每千人口医疗床位数参考值"},
+    },
+    "amenities": {
+        "p": {"year": 2024, "source": "所属省级 2024 年床位与绿地合成参考值"},
+        "x": {"year": 2024, "source": "所属省级 2024 年床位/绿地与所属城市实测 PM2.5 合成参考值"},
+        "m": {"year": 2024, "source": "所属城市 2024 年实测 PM2.5 参考值"},
+    },
+    "disasters": {
+        "c": {"year": "2000–2025", "source": "县级去重自然灾害频次"},
+        "p": {"year": "2000–2025", "source": "台湾全省汇总自然灾害频次（省级口径，不与单县直接排位）"},
+    },
+}
 COLUMNS = (
     ("geoid", "区划代码", "text"), ("name", "县级区划", "text"), ("state", "省级简称", "text"),
     ("population", "人口", "int"), ("land_km2", "陆地面积", "km2"), ("density", "人口密度", "float"),
@@ -32,24 +70,24 @@ COLUMNS = (
 
 # Descriptions are also used by the corresponding map lenses.
 DETAILS = {
-    "population": ("cn_census", "人", "分县常住人口，内地七普，港澳 2021 年。"),
+    "population": ("cn_census", "人", "分县常住人口，内地七普（杭州已按 2021 新区划七普公报校准），港澳 2021 年，台湾为省级全口径。"),
     "land_km2": ("cn_census", "平方公里", "分县陆地面积。"),
     "density": ("cn_census", "人/平方公里", "分县常住人口除以陆地面积。"),
-    "income": ("cn_economy", "元/年", "36 城采用 2024 年市级人均可支配收入，其余采用所属省份 2024 年口径。"),
-    "home_value": ("cn_culture", "元/平方米", "2024 年住宅均价，35 个重点城市采用地市值，其余采用所属省份均值。"),
-    "poverty": ("cn_economy", "倍", "城镇居民人均可支配收入 ÷ 农村居民人均可支配收入。同一行两项齐备时优先采用 2024 年市级，其余采用 2024 年省级。"),
-    "median_age": ("cn_census", "岁", "七普分县人口年龄中位数，含台湾统计。"),
+    "income": ("cn_economy", "元/年", "优先采用有出处的 2024 年区县统计公报实测（当前覆盖北京 16 区）；其余区县地图参考层按所属城市或所属省份 2024 年参考值回填，区县排行与相关性分析仅使用区县实测。"),
+    "home_value": ("cn_culture", "元/平方米", "2024 年住宅均价参考值（35 座重点城市取市级、其余取省级，当前无全国分县实测）；仅作地图参考层，不作县级排行或相关性分析。"),
+    "poverty": ("cn_economy", "倍", "2024 年城镇 ÷ 农村居民人均可支配收入比。优先采用同年区县实测（当前覆盖通州、昌平、怀柔），其余地图参考层按所属城市或省份回填。"),
+    "median_age": ("cn_census", "岁", "七普分县人口年龄中位数，含台湾统计（2021 年边界调整区未发布新区划细分值者留空）。"),
     "foreign_born": ("cn_census", "占比", "七普分县外来流动人口占比。"),
     "bachelors": ("cn_census", "占比", "七普分县大专及以上受教育人口占比。"),
-    "broadband": ("cn_culture", "占比", "2024 年省级每百人固定宽带接入用户率。"),
-    "commute": ("cn_culture", "分钟", "中规院 2024 年监测的 45 座城市平均单程通勤时长；仅对这些城市的成员县展示。"),
+    "broadband": ("cn_culture", "占比", "2024 年省级每百人固定宽带接入用户率（省级参考值，非分县实测）。"),
+    "commute": ("cn_culture", "分钟", "所属城市平均、2023 年观测、2024 年报告（中规院监测 45 座城市平均单程通勤时长，非分县实测）。"),
     "homeownership": ("cn_census", "占比", "七普家庭户自有住房比例。"),
-    "uninsured": ("cn_culture", "张/千人", "2024 年省级每千人口医疗卫生机构床位数，台湾缺测。"),
+    "uninsured": ("cn_culture", "张/千人", "2024 年省级每千人口医疗卫生机构床位数（省级参考值，台湾缺测，非分县实测）。"),
     "cbsa": ("cn_economy", None, "市县归属表中的主城市代码，省直管等未归入者为空。"),
     "faith": ("cn_culture", "项/十万人", "（全国重点文保单位数 + 国家级非遗项目数）× 100000 ÷ 县常住人口；缺任一项留空。"),
     "faith_tradition": ("cn_culture", "文化圈", "《中国语言地图集》分县优势方言与地域文化圈，边界内也可能并存多种语言。"),
-    "amenities": ("cn_culture", "指数", "2024 年省级每千人床位、人均绿地为正向，31 城实测 PM2.5 为负向。按有观测的县逐项标准化，取可用 z 分均值后以有效县均值居中，100 为平均，每单位差乘 10。"),
-    "disasters": ("cn_hazards", "次", COUNTY_RULE),
+    "amenities": ("cn_culture", "指数", "省/市级参考合成指数：2024 年省级每千人床位、人均绿地为正向，31 城实测 PM2.5 为负向（非分县实测）。按有观测的县逐项标准化，取可用 z 分均值后以有效县均值居中，100 为平均，每单位差乘 10。"),
+    "disasters": ("cn_hazards", "次", COUNTY_RULE + " 台湾省（710000）为省级全口径汇总（155 次），不与单县直接排位。"),
     "veterans": ("cn_census", "人", "七普分县少数民族常住人口。"),
     "veterans_pct": ("cn_census", "占比", "七普少数民族常住人口 ÷ 同县常住人口。"),
 }
@@ -79,34 +117,90 @@ def amenities(rows):
         center = statistics.mean(valid)
         for row, value in zip(rows, means):
             row["amenities"] = None if value is None else round(100 + 10 * (value - center), 3)
+    for row in rows:
+        has_prov = row.get("beds_per_1000") is not None or row.get("green_m2_per_person") is not None
+        has_city = row.get("pm25") is not None
+        lv = row.setdefault("_levels", {})
+        if row.get("amenities") is None:
+            lv["amenities"] = "."
+        elif has_prov and has_city:
+            lv["amenities"] = "x"
+        elif has_city:
+            lv["amenities"] = "m"
+        else:
+            lv["amenities"] = "p"
 
 
 def county_stats(g, city_id, census, econ, culture, hazards):
     c, group = census[g], culture["counties"][g]
     prov = g[:2] + "0000"
+    ci = econ.get("county_income", {}).get(g, {})
     city = econ["areas"]["city"].get(city_id, {})
     province = econ["areas"]["province"][prov]
     living = culture["living"]
     local = living["city"].get(city_id, {})
     region = living["province"][prov]
-    income = city.get("disposable_income_cny")
-    price = local.get("home_cny_m2")
-    gap = divide(city.get("urban_income_cny"), city.get("rural_income_cny"))
+
+    c_inc = ci.get("disposable_income_cny")
+    m_inc = city.get("disposable_income_cny")
+    p_inc = province.get("disposable_income_cny")
+    if c_inc is not None:
+        income, income_lvl = c_inc, "c"
+    elif m_inc is not None:
+        income, income_lvl = m_inc, "m"
+    elif p_inc is not None:
+        income, income_lvl = p_inc, "p"
+    else:
+        income, income_lvl = None, "."
+
+    m_price, p_price = local.get("home_cny_m2"), region.get("home_cny_m2")
+    if m_price is not None:
+        home_val, home_lvl = m_price, "m"
+    elif p_price is not None:
+        home_val, home_lvl = p_price, "p"
+    else:
+        home_val, home_lvl = None, "."
+
+    c_gap = divide(ci.get("urban_income_cny"), ci.get("rural_income_cny"))
+    m_gap = divide(city.get("urban_income_cny"), city.get("rural_income_cny"))
+    p_gap = divide(province.get("urban_income_cny"), province.get("rural_income_cny"))
+    if c_gap is not None:
+        poverty, poverty_lvl = c_gap, "c"
+    elif m_gap is not None:
+        poverty, poverty_lvl = m_gap, "m"
+    elif p_gap is not None:
+        poverty, poverty_lvl = p_gap, "p"
+    else:
+        poverty, poverty_lvl = None, "."
+
+    broadband = divide(region["broadband_pct"], 100)
+    commute = local.get("commute_min")
+    uninsured = region["beds_per_1000"]
+    disasters = hazards[g]["total"]
     heritage, ich = group["heritage_sites"], group["ich_items"]
+    levels = {
+        "income": income_lvl,
+        "home_value": home_lvl,
+        "poverty": poverty_lvl,
+        "broadband": "p" if broadband is not None else ".",
+        "commute": "m" if commute is not None else ".",
+        "uninsured": "p" if uninsured is not None else ".",
+        "amenities": ".",
+        "disasters": "." if disasters is None else ("p" if g == "710000" else "c"),
+    }
     return {
         "population": c["population"], "land_km2": c["land_km2"], "median_age": c["median_age"],
         "cbsa": city_id, "density": divide(c["population"], c["land_km2"]),
         "veterans": c["minority_population"], "veterans_pct": divide(c["minority_population"], c["population"]),
         "foreign_born": divide(c["inflow_pct"], 100), "bachelors": divide(c["college_pct"], 100),
         "homeownership": divide(c["homeownership_pct"], 100),
-        "income": income if income is not None else province["disposable_income_cny"],
-        "poverty": gap if gap is not None else divide(province["urban_income_cny"], province["rural_income_cny"]),
-        "home_value": price if price is not None else region["home_cny_m2"],
-        "broadband": divide(region["broadband_pct"], 100), "commute": local.get("commute_min"),
-        "uninsured": region["beds_per_1000"], "beds_per_1000": region["beds_per_1000"],
+        "income": income, "poverty": poverty, "home_value": home_val,
+        "broadband": broadband, "commute": commute,
+        "uninsured": uninsured, "beds_per_1000": uninsured,
         "green_m2_per_person": region["green_m2_per_person"], "pm25": local.get("pm25"),
         "faith": divide(100000 * (heritage + ich), c["population"]) if heritage is not None and ich is not None else None,
-        "faith_tradition": group["dialect_group"], "disasters": hazards[g]["total"],
+        "faith_tradition": group["dialect_group"], "disasters": disasters,
+        "_levels": levels,
     }
 
 
@@ -151,7 +245,9 @@ def fields():
 
 def build():
     w = load_interim("_world")
-    districts = {c["geoid"]: c for c in load_interim("cn_boundaries")["counties"]}
+    boundaries = load_interim("cn_boundaries")
+    districts = {c["geoid"]: c for c in boundaries["counties"]}
+    province_names = {s["abbr"]: s["name"] for s in boundaries["states"]}
     proj, grid = MapProjection(**w["projection"]), HexGrid(**w["grid"])
     econ = load_interim("cn_economy")
     census = load_interim("cn_census")["counties"]
@@ -189,6 +285,76 @@ def build():
         row.update(county_stats(geoid, membership.get(geoid), census, econ, culture, hazards))
         rows.append(row)
     amenities(rows)
+    levels = {col: "".join(r["_levels"][col] for r in rows) for col in PROVENANCE_COLS}
+    counts = {
+        col: {
+            name: levels[col].count(code)
+            for code, name in LEVEL_KEY.items()
+        }
+        for col in PROVENANCE_COLS
+    }
+    county_sources = {
+        g: {"year": rec["year"], "source": rec["source"], "url": rec["source_url"]}
+        for g, rec in sorted(econ.get("county_income", {}).items())
+    }
+    provenance = {
+        "unit_level": {"710000": "province"},
+        "levels": levels,
+        "meta": PROVENANCE_META,
+        "province_names": province_names,
+        "county_sources": county_sources,
+        "counts": counts,
+    }
     rows = [[r.get(key) for key in columns] for r in rows]
-    write_web("counties.json", {"vintage": "七普与港澳台统计、地方年鉴、2024 生活指标、EarthEnv 及 2000–2025 灾害", "fields": schema, "columns": columns,
-                                "rows": rows})
+    write_web("counties.json", {
+        "vintage": "七普与港澳台统计、地方年鉴、2024 收入与生活参考指标（通勤为 2023 年观测/2024 年报告）、EarthEnv 及 2000–2025 灾害",
+        "fields": schema, "columns": columns, "rows": rows, "provenance": provenance,
+    })
+
+
+def check(web_dir):
+    path = Path(web_dir) / "counties.json"
+    if not path.exists():
+        return [("NOTE", "counties.json missing")]
+    doc = json.loads(path.read_text(encoding="utf8"))
+    cols = {k: i for i, k in enumerate(doc.get("columns", []))}
+    rows = doc.get("rows", [])
+    if not rows or "geoid" not in cols or len(str(rows[0][cols["geoid"]])) != 6:
+        return [("NOTE", "counties.json: non-China dataset, skipped China provenance check")]
+    prov = doc.get("provenance")
+    if not isinstance(prov, dict) or not {"unit_level", "levels", "meta", "counts", "province_names"} <= prov.keys():
+        return [("FAIL", "counties.json missing structured provenance block")]
+    n = len(rows)
+    by_geoid = {r[cols["geoid"]]: (i, r) for i, r in enumerate(rows)}
+    out = []
+    for col in PROVENANCE_COLS:
+        lv = prov["levels"].get(col)
+        if not isinstance(lv, str) or len(lv) != n:
+            return [("FAIL", f"counties.json provenance.levels[{col}] length mismatch")]
+        idx = cols[col]
+        bad_null = sum(1 for i, r in enumerate(rows) if (r[idx] is None) != (lv[i] == "."))
+        if bad_null:
+            return [("FAIL", f"counties.json provenance.levels[{col}] disagrees with nulls on {bad_null} rows")]
+        got = {name: lv.count(code) for code, name in LEVEL_KEY.items()}
+        if got != prov["counts"].get(col):
+            return [("FAIL", f"counties.json provenance.counts[{col}] mismatch")]
+        ref_n = got["city"] + got["province"] + got["mixed"]
+        out.append(("NOTE", f"county coverage [{col}]: real_county={got['county']}, upper_ref={ref_n} (city={got['city']}, prov={got['province']}, mixed={got['mixed']}), null={got['null']}"))
+    # Key acceptance assertions: Beijing real county income, Suzhou Gusu mixed ref, Hangzhou alignment, Taiwan unit level
+    dc_i, dc = by_geoid["110101"]
+    fs_i, fs = by_geoid["110111"]
+    gs_i, gs = by_geoid["320508"]
+    if dc[cols["income"]] != 99661 or prov["levels"]["income"][dc_i] != "c":
+        return [("FAIL", f"Dongcheng 110101 income expected 99661 (county), got {dc[cols['income']]} ({prov['levels']['income'][dc_i]})")]
+    if fs[cols["income"]] != 55108 or prov["levels"]["income"][fs_i] != "c":
+        return [("FAIL", f"Fangshan 110111 income expected 55108 (county), got {fs[cols['income']]} ({prov['levels']['income'][fs_i]})")]
+    if prov["levels"]["income"][gs_i] != "m" or prov["levels"]["home_value"][gs_i] != "p":
+        return [("FAIL", "Suzhou Gusu 320508 provenance should distinguish city income (m) and province home_value (p)")]
+    hz_pop = sum(r[cols["population"]] or 0 for g, (_, r) in by_geoid.items() if g.startswith("3301"))
+    if hz_pop != 11936010 or by_geoid["330102"][1][cols["population"]] != 1323467 or by_geoid["330113"][1][cols["population"]] != 1175841:
+        return [("FAIL", f"Hangzhou 2021 new-boundary 7th census sum mismatch ({hz_pop})")]
+    tw_i, _ = by_geoid["710000"]
+    if prov["unit_level"].get("710000") != "province" or prov["levels"]["disasters"][tw_i] != "p":
+        return [("FAIL", "Taiwan 710000 must be tagged as province-level aggregate")]
+    out.append(("PASS", f"counties provenance verified: real county income={prov['counts']['income']['county']}, Hangzhou=11,936,010, Taiwan=province"))
+    return out

@@ -3,8 +3,12 @@ import { icon, glyph } from "./icon.js";
 import { statDefs, fmtStat } from "./yieldReport.js";
 
 // The national stats are buttons: each opens its report (ui/yieldReport.js, wired in main.js).
-export function renderTopbar(nation) {
-  const items = statDefs(nation).map((d) => {
+export function renderTopbar(nation, states = null, cities = null) {
+  const hasUnemp = Number.isFinite(nation?.nation?.unemployment)
+    || (Array.isArray(states) && states.some((s) => Number.isFinite(s?.unemployment)))
+    || (Array.isArray(cities) && cities.some((c) => Number.isFinite(c?.unemployment)));
+  const defs = statDefs(nation).filter((d) => d.key !== "unemployment" || hasUnemp);
+  const items = defs.map((d) => {
     const ic = d.yield ? glyph(d.yield, 17) : icon(d.iconId, d.emoji, { size: 17 });
     const value = fmtStat(d, d.value);
     const popYr = nation.nation?.population_year ?? nation.year;

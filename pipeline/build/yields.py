@@ -433,6 +433,9 @@ def area_profile(econ, living, level, code):
     pop = population_profile(econ["series"].get(code, {}), breaks=special.get("breaks"))
     liv = living[level].get(code, {})
     home_val = liv.get("home_cny_m2")
+    urb, rur = area.get("urban_income_cny"), area.get("rural_income_cny")
+    poverty_val = round(urb / rur, 6) if urb is not None and rur else None
+    bb_val = round(liv["broadband_pct"] / 100, 6) if liv.get("broadband_pct") is not None else None
     out = {
         **pop,
         "pop_meta": _pop_meta(code, pop["population_year"]),
@@ -445,6 +448,13 @@ def area_profile(econ, living, level, code):
         "gdp_per_capita_note": area.get("gdp_per_capita_note") or None,
         "median_income": area["disposable_income_cny"],
         "income_year": area.get("income_year") if area["disposable_income_cny"] is not None else None,
+        "poverty": poverty_val,
+        "poverty_year": area.get("income_year") if poverty_val is not None else None,
+        "urban_income": urb,
+        "rural_income": rur,
+        "broadband": bb_val,
+        "commute": liv.get("commute_min"),
+        "uninsured": liv.get("beds_per_1000"),
         "median_rent": None,
         "home_value": home_val,
         "home_year": liv.get("year") if home_val is not None else None,
