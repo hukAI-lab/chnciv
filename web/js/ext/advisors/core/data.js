@@ -204,17 +204,29 @@ export function buildData(app) {
       add(roll.metros, r[col.cbsa], r);
     }
   }
+  const MIN_ROLLUP_COV = 0.9;
   const rolled = (map, key) => {
     const a = map.get(key);
     const out = {};
     if (!a) return out;
     out.density = a.land > 0 ? a.pop / a.land : null;
     out.land_km2 = a.land || null;
-    for (const k of ROLLUP) if (k !== "density") out[k] = a.wt[k] ? a.s[k] / a.wt[k] : null;
+    for (const k of ROLLUP) {
+      if (k === "density") continue;
+      const cov = a.pop > 0 && a.wt[k] ? a.wt[k] / a.pop : 0;
+      out[k] = cov >= MIN_ROLLUP_COV ? a.s[k] / a.wt[k] : null;
+    }
     for (const [n, p] of SUMS) {
-      out[n] = a.n[n] ?? null;
-      const zeroBase = a.zp[n] && a.dp[n] ? (a.zp[n] * a.d[n]) / a.dp[n] : 0;
-      out[p] = a.d[n] > 0 ? a.dn[n] / (a.d[n] + zeroBase) : null;
+      const coveredPop = (a.dp[n] || 0) + (a.zp[n] || 0);
+      const cov = a.pop > 0 ? coveredPop / a.pop : 0;
+      if (cov < MIN_ROLLUP_COV) {
+        out[n] = null;
+        out[p] = null;
+      } else {
+        out[n] = a.n[n] ?? null;
+        const zeroBase = a.zp[n] && a.dp[n] ? (a.zp[n] * a.d[n]) / a.dp[n] : 0;
+        out[p] = a.d[n] > 0 ? a.dn[n] / (a.d[n] + zeroBase) : null;
+      }
     }
     return out;
   };
@@ -287,12 +299,14 @@ export function buildData(app) {
   const metroRows = cities.map((c) => {
     const pTxt = (c.states || []).map((a) => provAlias.get(a)?.text || a).join(" ");
     const aliasTxt = [c.search?.pinyin, c.search?.initials, ...(c.search?.aliases || [])].filter(Boolean).join(" ");
+    const isProvUnit = c.unit_level === "province" || c.id === "710000";
     return {
-      key: c.id, name: c.name, sub: (c.states || []).join("–"),
+      key: c.id, name: c.name, sub: isProvUnit ? "省级汇总" : (c.states || []).join("–"),
+      unitLevel: isProvUnit ? "province" : "city",
       search: `${c.name} ${c.full || ""} ${pTxt} ${aliasTxt}`.trim(),
       level: "metros", ref: c,
       v: {
-        name: c.name, states: (c.states || []).join("–"), kind: c.metro === false ? "城市" : "城市",
+        name: c.name, states: (c.states || []).join("–"), kind: isProvUnit ? "省级全口径" : "城市",
         ...econValues(c), ...rolled(roll.metros, c.id), energy_mw: mwByMetro.get(c.id) ?? 0,
       },
     };
@@ -355,11 +369,12 @@ export function buildData(app) {
         if (lv !== "c") v[k] = null;
       }
       const metroShort = v.metro ? v.metro.replace(/市$/, "") : "";
-      const sub = v.metro && v.metro !== v.name && v.metro !== provFull ? `${metroShort} · ${v.state}` : v.state;
+      const uLevel = prov?.unit_level?.[v.geoid] || "county";
+      const sub = uLevel === "province" ? "省级汇总" : (v.metro && v.metro !== v.name && v.metro !== provFull ? `${metroShort} · ${v.state}` : v.state);
       const search = [v.name, v.metro, metroShort, provFull, provShort, v.state, v.geoid].filter(Boolean).join(" ");
       return {
         key: v.geoid, name: shortCounty(v.name), full: v.name, sub, search,
-        unitLevel: prov?.unit_level?.[v.geoid] || "county",
+        unitLevel: uLevel,
         level: "counties", ref: i, v, obs,
       };
     });

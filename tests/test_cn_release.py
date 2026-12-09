@@ -341,6 +341,74 @@ class ChinaReleaseTests(unittest.TestCase):
         self.assertIn('best = "other"', (WEB / "js/ext/advisors/views/land.js").read_text(encoding="utf-8"))
         self.assertIn("e.shiftKey", (WEB / "js/app/help.js").read_text(encoding="utf-8"))
 
+    def test_v102_independent_audit_remediations(self):
+        cities = {c["id"]: c for c in self.data["cities"]}
+        trade = self.data["trade"]
+        res = self.data["resources"]
+
+        # P0-1: SCS inset dynamic placement avoiding floating overlays and drawn after banners
+        map_js = (WEB / "js/render/map.js").read_text(encoding="utf-8")
+        main_js = (WEB / "js/main.js").read_text(encoding="utf-8")
+        self.assertIn("placeInsetRect", map_js)
+        self.assertIn("_scsInsetRect", map_js)
+        self.assertIn("inset: false", main_js)
+        self.assertLess(main_js.index("drawBanners("), main_js.index("drawScsInset("))
+
+        # P0-2: Calibrated model estimate disclosure across trade.json, commerce advisor, map tooltip, and almanac
+        self.assertTrue(trade.get("estimated"))
+        self.assertIn("估算", trade.get("vintage", ""))
+        self.assertIn("非官方", trade.get("rule", ""))
+        commerce_js = (WEB / "js/ext/advisors/views/commerce.js").read_text(encoding="utf-8")
+        self.assertIn("模型校准估算", commerce_js)
+        self.assertIn("hasWithin", commerce_js)
+        self.assertIn("hasForeign", commerce_js)
+        self.assertIn("模型校准估算", (WEB / "js/ext/layers/tips.js").read_text(encoding="utf-8"))
+        self.assertIn("模型校准估算", (WEB / "js/ui/pedia.js").read_text(encoding="utf-8"))
+
+        # P1-1: Deep-link hash race protection (pendingExtras) & empty #layers= guard
+        api_js = (WEB / "js/app/api.js").read_text(encoding="utf-8")
+        self.assertIn("pendingExtras", api_js)
+        self.assertIn('v == null || v === "" ? null : parse(v)', api_js)
+
+        # P1-2: Taiwan provincial-level unit excluded from city ranks, peers, and county/metro leaderboards
+        self.assertEqual(cities["710000"].get("unit_level"), "province")
+        self.assertTrue(all(v is None for v in cities["710000"]["ranks"].values()))
+        self.assertEqual(cities["310000"]["ranks"]["gdp"], 1)
+        self.assertEqual(cities["110000"]["ranks"]["gdp"], 2)
+        self.assertEqual(cities["500000"]["ranks"]["population"], 1)
+        self.assertEqual(cities["310000"]["ranks"]["population"], 2)
+        self.assertEqual(cities["110000"]["ranks"]["population"], 3)
+        for cid, c in cities.items():
+            self.assertNotIn("710000", c["peers"], f"{cid} peers should not include provincial unit 710000")
+        self.assertIn("excludeRank", (WEB / "js/ext/advisors/core/table.js").read_text(encoding="utf-8"))
+        self.assertIn("excludeRank", (WEB / "js/ext/advisors/views/explorer.js").read_text(encoding="utf-8"))
+        self.assertIn('c.unit_level !== "province"', (WEB / "js/ui/yieldReport.js").read_text(encoding="utf-8"))
+
+        # P1-3: Rollup >=90% population coverage threshold (prevents Hangzhou 36.1% / Zhejiang 88.1% partial rollup bias)
+        data_js = (WEB / "js/ext/advisors/core/data.js").read_text(encoding="utf-8")
+        self.assertIn("MIN_ROLLUP_COV = 0.9", data_js)
+
+        # P1-4: Hide remaining 100%-empty rows/columns/sections (infoPanel, cityView, districts, economy)
+        self.assertIn("相关空项已隐藏", (WEB / "js/ui/infoPanel.js").read_text(encoding="utf-8"))
+        screen_js = (WEB / "js/ext/cityView/screen.js").read_text(encoding="utf-8")
+        self.assertIn("相关空项已隐藏", screen_js)
+        self.assertIn("房价收入比", screen_js)
+        self.assertIn("通勤时间", screen_js)
+        self.assertNotIn("暂无该城市的分行业 GDP", screen_js)
+        self.assertIn("hasPay", (WEB / "js/ext/cityView/districts.js").read_text(encoding="utf-8"))
+        self.assertIn("if (indRows.length)", (WEB / "js/ext/advisors/views/economy.js").read_text(encoding="utf-8"))
+
+        # P2: Ratio 2-decimal precision, no "指数" suffix duplication, shareBar aria-pressed, Chinese mineral units, Beijing typo fix, version 1.0.2
+        self.assertIn('case "ratio": return `×${v.toFixed(2)}`;', (WEB / "js/ext/advisors/core/fmt.js").read_text(encoding="utf-8"))
+        self.assertIn('lens.unit !== "指数"', (WEB / "js/ui/lenses.js").read_text(encoding="utf-8"))
+        self.assertIn("aria-pressed", (WEB / "js/ext/advisors/core/charts.js").read_text(encoding="utf-8"))
+        for t in res["types"]:
+            self.assertNotRegex(t["unit"], r"/(?:yr)$", f"unlocalized mineral unit: {t['unit']}")
+        for it in res["items"]:
+            self.assertNotIn("Bejing", it["name"])
+            self.assertNotIn("Bejing", it.get("detail") or "")
+        self.assertIn('version = "1.0.2"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
     def test_catalog_cross_references_and_files(self):
         entries = self.data["sources"]
         catalog = {item["id"]: item for item in entries}

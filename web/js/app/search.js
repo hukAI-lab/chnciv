@@ -44,21 +44,16 @@ export function initSearch(opts) {
     });
   });
 
-  const countyNameCount = new Map();
-  for (const c of opts.counties || []) {
-    countyNameCount.set(c.name, (countyNameCount.get(c.name) || 0) + 1);
-  }
   for (const c of opts.counties || []) {
     const provFull = c.stateName || "";
     const provShort = stripProv(provFull);
     const cityFull = c.city || "";
     const cityShort = stripCity(cityFull);
     const shortN = norm(stripCounty(c.name));
-    const dup = (countyNameCount.get(c.name) || 0) > 1;
     const pathParts = [provFull];
     if (cityFull && cityFull !== provFull) pathParts.push(cityFull);
     pathParts.push(c.name);
-    const sub = `${pathParts.join(" · ")}${dup ? `（${c.geoid}）` : ` · ${c.geoid}`}`;
+    const sub = `${pathParts.join(" · ")}（${c.geoid}）`;
     const joinedAdmin = [
       cityShort ? joined(`${cityShort}${c.name}`) : "",
       cityShort && shortN ? joined(`${cityShort}${shortN}`) : "",

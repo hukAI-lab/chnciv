@@ -363,6 +363,7 @@ export async function mount(ctx) {
     if (!table) {
       table = createTable(tableHost, {
         caption: `${lv.label}数据表`, columns: cols, rows: [], sort: { key: sortKey, dir: "desc" }, rank: true, maxHeight: 360,
+        excludeRank: st.level !== "states" ? (r) => r.unitLevel === "province" : null,
         search: st.level === "counties" ? "搜索区县、所属市、省份或代码（如：南京 鼓楼）" : `搜索${lv.label.toLowerCase()}`,
         emptyHtml: () => (st.filters.length || st.onlySel
           ? `<div class="adv-empty pad">当前筛选条件下无匹配记录。<button type="button" class="adv-mini" data-clear-filters style="margin-left:8px">清除筛选</button></div>`
@@ -408,6 +409,9 @@ export async function mount(ctx) {
     const refOnlyNames = omitted.filter((f) => hasRefOnly(lv, f.key)).map((f) => f.label);
     const unmeasuredNames = omitted.filter((f) => !hasRefOnly(lv, f.key)).map((f) => f.label);
     const notes = [];
+    if (st.level !== "states" && lv.rows.some((r) => r.unitLevel === "province")) {
+      notes.push("台湾省按省级全口径列示，不参与本级排位与散点（完整排名见「省级行政区」层级）");
+    }
     if (refOnlyNames.length) notes.push(`仅具上级参考值、已从县级散点与排行排除：${refOnlyNames.join("、")}`);
     if (unmeasuredNames.length) notes.push(`已隐藏无有效观测指标：${unmeasuredNames.slice(0, 6).join("、")}${unmeasuredNames.length > 6 ? ` 等 ${unmeasuredNames.length} 项` : ""}`);
     axisNote.textContent = notes.join("；");
@@ -423,7 +427,8 @@ export async function mount(ctx) {
   function drawScatter() {
     const lv = L();
     const xy = st.xy[st.level];
-    const rows = filtered();
+    const allFiltered = filtered();
+    const rows = st.level !== "states" ? allFiltered.filter((r) => r.unitLevel !== "province") : allFiltered;
     const fx = lv.field(xy.x), fy = lv.field(xy.y), fs = xy.s ? lv.field(xy.s) : null, fc = xy.c ? lv.field(xy.c) : null;
     const lx = xy.logx ?? autoLog(xy.x, rows), ly = xy.logy ?? autoLog(xy.y, rows);
     axes.querySelector('[data-log="x"]').checked = lx;

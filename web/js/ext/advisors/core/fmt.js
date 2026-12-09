@@ -26,7 +26,7 @@ export function fmtValue(format, v, unit) {
     case "pct": return pct(v);
     case "signed": return signedPct(v);
     case "lq": return `×${v.toFixed(2)}`;
-    case "ratio": return `×${v.toFixed(1)}`;
+    case "ratio": return `×${v.toFixed(2)}`;
     case "minutes": return `${v.toFixed(1)} 分钟`;
     case "years": return `${v.toFixed(1)} 岁`;
     case "km2": return `${int(v)} 平方公里`;
@@ -60,7 +60,8 @@ export function fmtShort(format, v) {
     case "cny": case "usd": case "money": return money(v);
     case "pct": return `${+(v * 100).toFixed(Math.abs(v) < 0.1 && v !== 0 ? 1 : 0)}%`;
     case "signed": return `${v > 0 ? "+" : v < 0 ? "−" : ""}${+Math.abs(v * 100).toFixed(1)}%`;
-    case "lq": case "ratio": return `×${+v.toFixed(1)}`;
+    case "lq": return `×${+v.toFixed(1)}`;
+    case "ratio": return `×${v.toFixed(2)}`;
     case "mw": return mw(v);
     case "minutes": case "years": return String(+v.toFixed(0));
     default: return Math.abs(v) >= 1000 ? compact(v) : String(+v.toPrecision(3));

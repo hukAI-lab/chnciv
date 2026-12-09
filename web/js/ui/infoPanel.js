@@ -45,12 +45,20 @@ export function amenities(o, n) {
   const incLbl = `人均可支配收入${o.income_year ? `（${o.income_year}）` : ""}`;
   const homeLbl = `住宅均价${o.home_year ? `（${o.home_year}）` : ""}`;
   const fmtHome = (v) => (v == null ? "–" : `${dollars(v)} 元/平方米`);
-  return `
-    ${statRow("unemployment", "😐", "失业率", o.unemployment, n.unemployment, (x) => pct(x), false)}
-    ${statRow("l-income", "💵", incLbl, o.median_income, n.median_income, dollars, true)}
-    ${statRow("l-home", "🏠", homeLbl, o.home_value, n.home_value, fmtHome, null)}
-    ${statRow("l-homeownership", "🔑", "月租金中位数", o.median_rent, n.median_rent, dollars, false)}
-    ${statRow(null, "⚖️", "租金收入比", o.rent_burden, n.rent_burden, (x) => pct(x), false)}`;
+  const rows = [];
+  if (o.unemployment != null || n.unemployment != null) {
+    rows.push(statRow("unemployment", "😐", "失业率", o.unemployment, n.unemployment, (x) => pct(x), false));
+  }
+  rows.push(statRow("l-income", "💵", incLbl, o.median_income, n.median_income, dollars, true));
+  rows.push(statRow("l-home", "🏠", homeLbl, o.home_value, n.home_value, fmtHome, null));
+  if (o.median_rent != null || n.median_rent != null) {
+    rows.push(statRow("l-homeownership", "🔑", "月租金中位数", o.median_rent, n.median_rent, dollars, false));
+  }
+  if (o.rent_burden != null || n.rent_burden != null) {
+    rows.push(statRow(null, "⚖️", "租金收入比", o.rent_burden, n.rent_burden, (x) => pct(x), false));
+  }
+  const hiddenAny = o.unemployment == null && n.unemployment == null && o.median_rent == null && n.median_rent == null && o.rent_burden == null && n.rent_burden == null;
+  return rows.join("") + (hiddenAny ? `<p class="muted" style="font-size:11px;margin:4px 0 0">月租金、租金收入比及城镇调查失业率当前缺测，相关空项已隐藏。</p>` : "");
 }
 
 // Workforce by industry with location quotients vs. the nation ("specialisation"). limit = max rows (0 = all).
@@ -73,7 +81,7 @@ export function industries(o, nation, limit = 0) {
       const badge = lq >= 1.3 ? `<span class="lq hi" title="${tip}">×${lq.toFixed(1)}</span>`
         : lq <= 0.6 ? `<span class="lq lo" title="${tip}">×${lq.toFixed(1)}</span>` : "";
       return `<div class="ind"><span aria-hidden="true">${icon(`i-${k}`, DISTRICT_ICON[k] || "•")}</span>
-        <span>${esc(nation.industries?.[k] || k)}${badge}</span><span class="n">${compact(v)} · ${pct(share, 0)}</span>
+        <span>${esc(nation.industries?.[k] || k)}${badge}</span><span class="n">${v >= 1e4 ? compact(v) : int(v)} · ${pct(share, 0)}</span>
         <div class="bar"><i style="width:${(share / maxShare) * 100}%;background:${lq >= 1.3 ? "#9fd76a" : "#c9a45c"}"></i></div></div>`;
     })
     .join("");

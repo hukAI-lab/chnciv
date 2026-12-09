@@ -80,7 +80,7 @@ function areas(states, cities) {
     .map((o, i) => (o ? { kind: "state", ref: i, name: o.name || o.abbr || "?", sub: o.abbr || "", o } : null))
     .filter(Boolean);
   const metros = (Array.isArray(cities) ? cities : [])
-    .filter((c) => c && c.metro !== false)
+    .filter((c) => c && c.metro !== false && c.unit_level !== "province" && c.id !== "710000")
     .map((c) => ({ kind: "city", ref: c.id, name: c.name, sub: (c.states || []).join("–"), o: c }));
   return { st, metros };
 }

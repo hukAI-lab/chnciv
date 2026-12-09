@@ -140,4 +140,13 @@
     7. **移动端控件防遮挡**：通过 `ResizeObserver` 同步 `#lens-area` 高度至 `--lens-area-h`（忽略面板打开时的 `0` 高度），使 `390×844` 与 `360×740` 下 `#btn-minimap` 与展开态小地图均稳居图例上方且可直点，城市面板覆盖底部时提供清晰关闭返回路径。
     8. **国土顾问“其他”高亮一致**：`land.js` 将裸岩/沙地/冰雪占比最高的 1,561 格纳入 `dominant.get("other")`，点击与悬停固定高亮行为与林地等完全一致。
     9. **帮助弹窗键盘焦点循环**：`help.js` 修正 `Tab` / `Shift+Tab` 在关闭按钮与“项目源码”链接间循环，`Esc` 关闭并归还焦点。
-    - **门禁与实机验收**：`pipeline check` 45 PASS / 0 WARN / 0 FAIL、`unittest` 179/179 通过、13 个视觉冻结文件对 `75c45b0` 逐字节一致、`1440×900` / `390×844` / `360×740` 三视口实机浏览器验证全部通过且 0 控制台报错。
+    - **门禁与实机验收**：`pipeline check` 45 PASS / 0 WARN / 0 FAIL、`unittest` 179/179 通过、13 个视觉冻结文件对 `75c45b0` 逐字节一致、`1440×900` / `390×844` / `360×740` 三视口实机浏览器验证全部通过且 0 控制台报错；已发布为 `v1.0.1`。
+    - **冻结区豁免登记**：`web/css/style.css` 除按 `SPEC.md` §3.2 允许追加中文字体回退栈外，为根治移动端 `390×844` / `360×740` 下图例遮挡 `#btn-minimap` 的真实交互缺陷，仅在 `@media (max-width: 700px)` 局部增加了 `--lens-area-h` 动态 `bottom` 偏移（零配色变量与核心布局改动）；全部 11 个冻结绘图/引擎 JS 文件及 `cityview.css`/`advisors.css` 对 `75c45b0` 保持 100% 逐字节一致。
+  - **独立深度审计 `v1.0.2` 专项修复（2026-12-09，基线 `b678977`）**：
+    - **P0-1 南海诸岛附图自适应避让与层级修复**：`map.js` 新增 `placeInsetRect()` 与障碍物检测（`#lens-dock`/`#legend`/`#lens-picker`/`#map-layers-pop`/`#city-panel`/`#minimap-wrap`/`#btn-minimap`/`.app-dock`/`.cv-maplegend`），实时重排确保附图与浮动 UI 0% 重叠；`main.js` 将 `drawScsInset()` 移至 `drawBanners()` 之后绘制，消除移动端城市标牌覆盖附图。
+    - **P0-2 货运廊道“模型校准估算”显性披露**：`trade.py`（`estimated: true` 与口径更新）、`commerce.js`、`layers/tips.js` 与 `pedia.js` 全链路明确标注 40 条省际货运廊道与省级物流区货值为基于省级货运总量与路网距离生成的**模型校准估算（非官方分省 OD 统计）**，与官方港口/机场实测明确区分。
+    - **P1-1 深链接竞态保护与 `#layers=` 空值修复**：`api.js` 新增 `pendingExtras` 缓存尚未注册扩展的 URL 哈希键（防止慢网或首次交互丢失 `#city=...&view=city` / `#advisor=...`），并修复 `#layers=` 空串触发 `layers=none` 误清空默认图层。
+    - **P1-2 台湾省全口径单元跨级排位隔离**：`cities.py` 为 `710000` 标注 `unit_level: "province"`，在 `add_ranks()` 中排除省级全口径单元参与地级及以上城市排名与他城 `peers`（上海回归 GDP #1、北京 #2、重庆人口 #1、北京 5 同行不再含台湾省），`check.py` 同步校验；前端 `yieldReport.js`/`table.js`/`explorer.js`/`economy.js`/`people.js`/`prosperity.js`/`knowledge.js`/`land.js`/`screen.js` 全线隔离省级单元参与城/县排位与散点，完整保留其 34 省排位与地图/城市视图可查性。
+    - **P1-3 区县汇总 ≥90% 覆盖率门禁**：`advisors/core/data.js` 对 `ROLLUP` 与 `SUMS` 增加 `MIN_ROLLUP_COV = 0.90` 覆盖率阈值，诚实留空覆盖率不足 90% 的杭州（36.1%）与浙江（88.1%）七普细分加权均值，杜绝偏远县样本冒充全市/全省均值。
+    - **P1-4 全空行/列/区块清零**：`infoPanel.js`、`cityView/screen.js`、`cityView/districts.js`、`economy.js`、`commerce.js` 隐藏全缺测的失业率/月租金/租金收入比行、空分行业 GDP 区块、空薪酬/同比列及物流区空 `区内`/`外贸` 列；城市视图「对比 → 住房与就业」升级为同级实测的住宅均价、房价收入比、通勤时间与就业居民 4 列。
+    - **P2 细节打磨**：统一城乡收入比 2 位小数（`×2.81` / `×2.34`）、消除宜居指数 `100 指数` 冗余后缀、统一搜索区县副标题格式、补全 `shareBar` 按钮 `aria-pressed`、`districts.js`/`screen.js`/`infoPanel.js` 补齐千位分隔符（`2,016`）、商贸机场卡片改用中文全名与 360px 窄屏副标题紧凑化、本地化全部 10 项矿产单位与港澳台汇率单位、在 `resources.py` 稳定修正 WRI 原始拼写错误 `Bejing` → `Beijing`、版本号升至 `1.0.2`。

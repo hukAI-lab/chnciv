@@ -135,7 +135,7 @@ export function shareBar(host, opts) {
   root.innerHTML = `<div class="adv-share-bar" role="img" aria-label="${esc(parts.map((p) => `${p.label} ${((p.value / tot) * 100).toFixed(0)}%`).join(", "))}">
     ${parts.map((p) => `<i data-key="${esc(p.key)}" style="width:${((p.value / tot) * 100).toFixed(3)}%;background:${esc(p.color)}" title="${esc(`${p.label}: ${p.text ?? ""} (${((p.value / tot) * 100).toFixed(1)}%)`)}"></i>`).join("")}
   </div>
-  ${opts.legend === false ? "" : `<div class="adv-swatches" role="list">${parts.map((p) => `<button type="button" role="listitem" class="adv-sw${p.key === opts.selected ? " sel" : ""}" data-key="${esc(p.key)}">
+  ${opts.legend === false ? "" : `<div class="adv-swatches" role="list">${parts.map((p) => `<button type="button" role="listitem" class="adv-sw${p.key === opts.selected ? " sel" : ""}" aria-pressed="${p.key === opts.selected ? "true" : "false"}" data-key="${esc(p.key)}">
     <i style="background:${esc(p.color)}"></i>${p.icon ? `<span class="ic" aria-hidden="true">${p.icon}</span>` : ""}<span class="lb">${esc(p.label)}</span>
     <span class="vl">${((p.value / tot) * 100).toFixed(p.value / tot < 0.01 ? 1 : 0)}%</span></button>`).join("")}</div>`}`;
   host.appendChild(root);
@@ -144,7 +144,16 @@ export function shareBar(host, opts) {
   return {
     el: root,
     setHot: (key) => { root.querySelectorAll(".hot").forEach((n) => n.classList.remove("hot")); if (key != null) root.querySelectorAll(`[data-key="${CSS.escape(String(key))}"]`).forEach((n) => n.classList.add("hot")); },
-    setSelected: (key) => { root.querySelectorAll(".sel").forEach((n) => n.classList.remove("sel")); if (key != null) root.querySelectorAll(`[data-key="${CSS.escape(String(key))}"]`).forEach((n) => n.classList.add("sel")); },
+    setSelected: (key) => {
+      root.querySelectorAll(".sel").forEach((n) => n.classList.remove("sel"));
+      root.querySelectorAll("button.adv-sw").forEach((b) => b.setAttribute("aria-pressed", "false"));
+      if (key != null) {
+        root.querySelectorAll(`[data-key="${CSS.escape(String(key))}"]`).forEach((n) => {
+          n.classList.add("sel");
+          if (n.matches("button.adv-sw")) n.setAttribute("aria-pressed", "true");
+        });
+      }
+    },
   };
 }
 

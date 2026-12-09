@@ -68,29 +68,37 @@ export function createTable(host, opts) {
     const ordered = [...all];
     const c = sort && allCols.find((x) => x.key === sort.key);
     const val = c ? (c.value || ((r) => r[c.key])) : null;
+    const isRankExcluded = (r) => typeof opts.excludeRank === "function" && !!opts.excludeRank(r);
+    const rankMode = isRankMode();
     if (c) {
       const dir = sort.dir === "asc" ? 1 : -1;
       ordered.sort((a, b) => {
         const va = val(a), vb = val(b);
         const na = va == null || (typeof va === "number" && !fin(va)), nb = vb == null || (typeof vb === "number" && !fin(vb));
+        if (rankMode) {
+          const ea = isRankExcluded(a), eb = isRankExcluded(b);
+          if (ea !== eb) return ea ? 1 : -1; // keep provincial-aggregate units out of same-tier ranking positions
+        }
         if (na || nb) return na === nb ? 0 : na ? 1 : -1; // nulls last either way
         if (typeof va === "string" || typeof vb === "string") return dir * String(va).localeCompare(String(vb));
         return dir * (va - vb);
       });
     }
-    // Preserve full-scope competition rank (1, 2, 2, 4) across search filters; null values receive no rank.
+    // Preserve full-scope competition rank (1, 2, 2, 4) across search filters; null/excluded rows receive no rank.
     rankMap = new Map();
-    if (opts.rank && isRankMode()) {
-      let prevVal = null, prevRank = 0;
-      ordered.forEach((r, idx) => {
+    if (opts.rank && rankMode) {
+      let prevVal = null, prevRank = 0, rankedIdx = 0;
+      ordered.forEach((r) => {
         const v = val ? val(r) : null;
         const isNull = val && (v == null || (typeof v === "number" && !fin(v)));
-        if (isNull) {
+        if (isNull || isRankExcluded(r)) {
           rankMap.set(keyOf(r), null);
-        } else if (typeof v === "number" && idx > 0 && prevVal === v) {
+        } else if (typeof v === "number" && rankedIdx > 0 && prevVal === v) {
+          rankedIdx++;
           rankMap.set(keyOf(r), prevRank);
         } else {
-          prevRank = idx + 1;
+          rankedIdx++;
+          prevRank = rankedIdx;
           prevVal = v;
           rankMap.set(keyOf(r), prevRank);
         }
@@ -126,7 +134,9 @@ export function createTable(host, opts) {
       const k = String(keyOf(r));
       const cls = `adv-tr${k === String(hot) ? " hot" : ""}${sel?.has(keyOf(r)) ? " sel" : ""}`;
       const rkVal = opts.rank ? (rankMode ? (rankMap.get(keyOf(r)) ?? "–") : i + 1) : null;
-      html += `<div class="${cls}" role="row" data-i="${i}" data-key="${esc(k)}" tabindex="-1" style="top:${i * rowH}px;height:${rowH}px">${opts.rank ? `<span class="td r rk" role="cell">${rkVal}</span>` : ""}${cols.map((c) => {
+      const rkTip = opts.rank && rankMode && rankMap.get(keyOf(r)) == null && typeof opts.excludeRank === "function" && opts.excludeRank(r)
+        ? ` title="省级全口径单元，不与单个同级单元直接排位（完整排名见省级行政区）"` : "";
+      html += `<div class="${cls}" role="row" data-i="${i}" data-key="${esc(k)}" tabindex="-1" style="top:${i * rowH}px;height:${rowH}px">${opts.rank ? `<span class="td r rk" role="cell"${rkTip}>${rkVal}</span>` : ""}${cols.map((c) => {
         let inner = c.html ? c.html(r) : esc(c.text ? c.text(r) : r[c.key] ?? "–");
         if (c.bar) {
           const v = (c.value || ((x) => x[c.key]))(r);

@@ -14,15 +14,16 @@ const intish = (v) =>
 
 export function formatLensValue(lens, v) {
   if (v == null || !Number.isFinite(v)) return "暂无数据";
+  const unitSuffix = lens.unit && lens.unit !== "指数" ? " " + lens.unit : "";
   switch (lens.format) {
     case "category": return lens.categories?.[Math.round(v)]?.name ?? "暂无数据";
     case "cny":
     case "usd": return money(v);
     case "pct": return (v * 100).toFixed(v < 0.1 ? 1 : 0) + "%";
-    case "int": return intish(v) + (lens.unit?.startsWith("people") ? " 人/平方公里" : lens.unit ? " " + lens.unit : "");
+    case "int": return intish(v) + (lens.unit?.startsWith("people") ? " 人/平方公里" : unitSuffix);
     case "minutes": return v.toFixed(0) + " 分钟";
     case "years": return v.toFixed(1) + " 岁";
-    case "float": return (v < 10 ? v.toFixed(1) : compact(v)) + (lens.unit ? " " + lens.unit : "");
+    case "float": return (v < 10 ? v.toFixed(1) : compact(v)) + unitSuffix;
   }
   if (lens.unit?.includes("$")) return money(v);
   return (v < 10 ? v.toFixed(1) : compact(v)) + (lens.unit?.startsWith("people") ? " 人/平方公里" : "");

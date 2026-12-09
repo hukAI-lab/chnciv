@@ -22,6 +22,7 @@ export function mount(ctx) {
   const gdpInd = n.gdp_by_industry || {};
   const jobInd = Object.keys(nation.industries || {});
 
+  const metroOnly = rows.filter((r) => r.unitLevel !== "province");
   // --- headline -------------------------------------------------------------------------------------------------
   const topInd = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1])[0];
   const natPcOff = fin(n.gdp_per_capita_official) ? n.gdp_per_capita_official : null;
@@ -33,25 +34,32 @@ export function mount(ctx) {
       value: money(natPcOff ?? natPcEst),
       sub: natPcOff != null ? `${n.gdp_year || ""} 公报值（年末估算 ${money(natPcEst)}）` : "GDP ÷ 常住人口",
     },
-    { label: "首位行业", value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? `${pct(topInd[1] / n.gdp)} 占 GDP` : "" },
+    topInd
+      ? { label: "首位行业", value: short(nation.gdp_industries?.[topInd[0]] || topInd[0]), sub: `${pct(topInd[1] / n.gdp)} 占 GDP` }
+      : { label: `人均可支配收入 ${n.income_year || 2024}`, value: dollars(n.median_income), sub: `覆盖 ${int(metroOnly.length)} 城（另含台湾省全口径）` },
   ]));
 
   // --- GDP by industry ------------------------------------------------------------------------------------------
   const stRows = data.levels.states.rows;
-  const indBody = section(el, { title: "分行业 GDP", kicker: "全国", note: "以人民币当年价统计各行业增加值。悬停行业可高亮以它为主的省级行政区，点击查看优势城市。" });
   const indRows = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({
     key: k, label: short(nation.gdp_industries?.[k] || k), full: nation.gdp_industries?.[k], value: v, text: money(v), sub: pct(v / n.gdp), icon: indIcon(k),
   }));
   const states = app.data.states || [];
-  const indBars = barList(indBody, {
-    rows: indRows, ariaLabel: "分行业 GDP",
-    onHover: (r) => {
-      if (!r) return link.hover(null);
-      const top = states.map((s, i) => ({ i, v: ratio(s.gdp_by_industry?.[r.key], s.gdp) })).filter((x) => fin(x.v)).sort((a, b) => b.v - a.v).slice(0, 8);
-      link.hover({ states: new Set(top.map((x) => x.i)), dimOthers: true });
-    },
-    onClick: (r) => { setIndustry(r.key === "government" ? "public_admin" : r.key); specBody.scrollIntoView({ behavior: "smooth", block: "start" }); },
-  });
+  let indBars = null;
+  if (indRows.length) {
+    const indBody = section(el, { title: "分行业 GDP", kicker: "全国", note: "以人民币当年价统计各行业增加值。悬停行业可高亮以它为主的省级行政区，点击查看优势城市。" });
+    indBars = barList(indBody, {
+      rows: indRows, ariaLabel: "分行业 GDP",
+      onHover: (r) => {
+        if (!r) return link.hover(null);
+        const top = states.map((s, i) => ({ i, v: ratio(s.gdp_by_industry?.[r.key], s.gdp) })).filter((x) => fin(x.v)).sort((a, b) => b.v - a.v).slice(0, 8);
+        link.hover({ states: new Set(top.map((x) => x.i)), dimOthers: true });
+      },
+      onClick: (r) => { setIndustry(r.key === "government" ? "public_admin" : r.key); specBody.scrollIntoView({ behavior: "smooth", block: "start" }); },
+    });
+  } else {
+    el.insertAdjacentHTML("beforeend", `<p class="adv-note pad">公开统计暂未发布与 20 门类一一对应的分行业 GDP，各城行业构成详见下方「城市优势行业」。</p>`);
+  }
 
   // --- map: metro GDP circles -----------------------------------------------------------------------------------
   const mapBody = section(el, { title: "城市经济分布", note: "圆圈面积表示城市 GDP，颜色表示人均 GDP。悬停查看数值，点击打开城市。" });
@@ -81,8 +89,8 @@ export function mount(ctx) {
     + sizeLegend([1e10, 1e11, 1e12].filter((v) => v <= gMax), (v) => 30 * Math.sqrt(v / gMax) , money, "初始缩放下圆圈面积表示 GDP"));
 
   // --- leaders --------------------------------------------------------------------------------------------------
-  const lBody = section(el, { title: "城市经济排名", note: `人均 GDP 榜覆盖 ${count3(METRO_MIN)} 人及以上城市。` });
-  const big = rows.filter((r) => (r.v.population || 0) >= METRO_MIN);
+  const lBody = section(el, { title: "城市经济排名", note: `人均 GDP 榜覆盖 ${count3(METRO_MIN)} 人及以上城市。台湾省按省级全口径列示于表尾，不与单个地级市直接排位（完整排名见 34 省）。` });
+  const big = metroOnly.filter((r) => (r.v.population || 0) >= METRO_MIN);
   segmented(lBody, {
     label: "排序依据", value: "gdp",
     options: [{ value: "gdp", label: "GDP 总量" }, { value: "gdp_pc", label: "人均 GDP" }, { value: "growth", label: "增长最快" }],
@@ -113,6 +121,7 @@ export function mount(ctx) {
   ];
   const table = createTable(lBody, {
     caption: "城市 GDP 排名", columns: cols, rows, sort: { key: "gdp", dir: "desc" }, rank: true, maxHeight: 280,
+    excludeRank: (r) => r.unitLevel === "province",
     search: "搜索城市",
     onHover: (r) => { link.hover(r ? rowsHighlight(metros, [r]) : null); bubbles.setHot(r ? r.key : null); scatter.setHot(r ? r.key : null); },
     onClick: (r) => app.selectCity(r.ref),
@@ -214,7 +223,7 @@ export function mount(ctx) {
   brushInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) { scatter.setSelected(null); link.base(specHighlight()); bubbles.setSelected(null); brushInfo.innerHTML = ""; } });
 
   function drawScatter() {
-    const list = rows.filter((r) => allMetros || (r.v.population || 0) >= METRO_MIN);
+    const list = metroOnly.filter((r) => allMetros || (r.v.population || 0) >= METRO_MIN);
     const cv = (r) => (colorBy === "lq" ? lq(r) : colorBy === "none" ? null : r.v[colorBy]);
     let color = null, legend = "";
     if (colorBy !== "none") {
@@ -256,7 +265,7 @@ export function mount(ctx) {
     const us = ratio(n.jobs?.[k], n.employed);
     specInfo.innerHTML = `全国: <b>${pct(us)}</b> 的就业居民（${count3(n.jobs?.[k])} 人）从事： ${esc(short(nation.industries[k]).toLowerCase())}.`;
     if (!scatter.selected) link.base(specHighlight());
-    indBars.setSelected(k === "public_admin" ? "government" : k);
+    indBars?.setSelected(k === "public_admin" ? "government" : k);
     drawScatter();
   }
   setIndustry(industry);

@@ -113,6 +113,7 @@ def free_cell(grid: HexGrid, owner, taken: set, cell: int, x: float, y: float, s
 
 FOOTPRINT_MAJORITY = 4  # of a cell's 7 county samples
 PEERS = 5
+PROVINCE_UNIT_IDS = {"710000"}  # provincial-level aggregate unit displayed on city layer, ranked among 34 provinces
 RANK_KEYS = ["population", "gdp", "gdp_per_capita", "growth"] + [y["key"] for y in CN_YIELDS]
 
 
@@ -144,8 +145,9 @@ def pop_series(pep: dict | None, code: str, members: list[str] | None) -> dict |
 
 
 def add_ranks(cities: list[dict]) -> None:
-    """ranks: 1 = highest among all cities, null where the value is null (cities are sorted by population,
-    so ties keep population order). peers: the PEERS cities closest in population (by ratio)."""
+    """ranks: 1 = highest among city-level units (excluding provincial-level aggregates such as Taiwan Province),
+    null where the value is null or unit_level == 'province'. peers: the PEERS city-level units closest in
+    population (by ratio), never including provincial-level aggregates as peers of prefecture/municipal cities."""
     def value(c, key):
         if key == "gdp_per_capita":
             if c.get("gdp_per_capita_official") is not None:
@@ -155,10 +157,11 @@ def add_ranks(cities: list[dict]) -> None:
             return c.get(key)
         return c["yields"].get(key)
 
+    rankable = [c for c in cities if c.get("unit_level") != "province"]
     for c in cities:
         c["ranks"] = {}
     for key in RANK_KEYS:
-        have = [c for c in cities if value(c, key) is not None]
+        have = [c for c in rankable if value(c, key) is not None]
         have.sort(key=lambda c: -value(c, key))  # stable: ties stay in population order
         for r, c in enumerate(have, 1):
             c["ranks"][key] = r
@@ -166,7 +169,11 @@ def add_ranks(cities: list[dict]) -> None:
             c["ranks"].setdefault(key, None)
     for i, c in enumerate(cities):
         lp = math.log(c["population"])
-        near = sorted((abs(math.log(o["population"]) - lp), j) for j, o in enumerate(cities) if j != i)
+        near = sorted(
+            (abs(math.log(o["population"]) - lp), j)
+            for j, o in enumerate(cities)
+            if j != i and o.get("unit_level") != "province"
+        )
         c["peers"] = [cities[j]["id"] for _, j in near[:PEERS]]
 
 
@@ -180,11 +187,14 @@ def build() -> None:
     cities = []
     for code, seat in econ["cities"].items():
         x, y = proj(seat["lon"], seat["lat"])
-        cities.append({**area_profile(econ, living, "city", code), "id": code,
-                       "name": seat["city_name"], "full": seat["city_name"], "states": [abbrs[code[:2]]],
-                       "search": search[code],
-                       "metro": True, "capital": code == "110000", "seat_type": seat["seat_type"],
-                       "counties": sorted(seat["counties"]), "x": round(x, 3), "y": round(y, 3)})
+        row = {**area_profile(econ, living, "city", code), "id": code,
+               "name": seat["city_name"], "full": seat["city_name"], "states": [abbrs[code[:2]]],
+               "search": search[code],
+               "metro": True, "capital": code == "110000", "seat_type": seat["seat_type"],
+               "counties": sorted(seat["counties"]), "x": round(x, 3), "y": round(y, 3)}
+        if code in PROVINCE_UNIT_IDS:
+            row["unit_level"] = "province"
+        cities.append(row)
     cities.sort(key=lambda c: -c["population"])
     taken = set()
     for c in cities:

@@ -20,8 +20,8 @@ PARTNERS = 5
 MODES = {"truck": "公路", "rail": "铁路", "water": "水运", "air": "航空",
          "multiple": "多式联运", "pipeline": "管道", "other": "其他"}
 STEP_COST = {"interstate": 1.0, "major": 1.4, "rail": 1.8, "land": 4.0, "water": 10.0}
-RULE = "按人民币货值选取至少 250 公里省际廊道的前 40 条。O-D 流量基于《中国统计年鉴 2025》分省货运与国家主干能源及经贸廊道校准。"
-PATH_NOTE = "路径按路网最短路示意。锚点或网络断开时允许国内陆地与水域格补接，原始统计仅描述起讫分区。"
+RULE = "模型校准估算（非官方分省 OD 统计）：按人民币估算货值选取至少 250 公里省际主干廊道前 40 条。O-D 流量基于《中国统计年鉴 2025》分省货运总量与国家主干能源及经贸廊道校准，仅供空间格局示意。"
+PATH_NOTE = "路径按路网最短路示意；省际 OD 货值与货运量为模型校准估算，非官方分省 OD 实测统计。"
 
 
 def build_zones(rows, cities, states, grid):
@@ -139,7 +139,7 @@ def build():
     links = road_graph(read_json(WEB_DATA, "infrastructure.json"))
     routes = build_routes(grid, world["owner"], links, zones, data["freight"])
     write_web("trade.json", {
-        "version": 1, "vintage": "2024 省际货运校准流量", "year": 2024, "sources": ["cn_transport"],
+        "version": 1, "vintage": "2024 省际货运校准估算（非官方 OD 统计）", "year": 2024, "estimated": True, "sources": ["cn_transport"],
         "rule": RULE, "path_note": PATH_NOTE,
         "units": {"value_cny": "人民币元", "tonnes": "公吨", "tons_k": "千短吨", "partners": "人民币元"},
         "modes": [{"id": k, "name": name} for k, name in MODES.items()],

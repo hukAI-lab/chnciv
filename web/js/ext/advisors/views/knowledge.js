@@ -58,9 +58,10 @@ export function mount(ctx) {
   sBody.querySelector(".adv-seg")?.after(sMap);
   sBody.appendChild(sHost);
   const share = (r) => ratio(r.v.y_science, r.v.employed);
+  const metroSameLevel = metros.rows.filter((r) => r.unitLevel !== "province");
   function drawSci() {
     sHost.innerHTML = "";
-    const list = mode === "abs" ? topBy(metros.rows, (r) => r.v.y_science, { n: 12 }) : topBy(metros.rows, share, { n: 12, min: METRO_MIN });
+    const list = mode === "abs" ? topBy(metroSameLevel, (r) => r.v.y_science, { n: 12 }) : topBy(metroSameLevel, share, { n: 12, min: METRO_MIN });
     barList(sHost, {
       rank: true, ariaLabel: "科技就业领先城市",
       rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: mode === "abs" ? pct(share(x.r)) : `×${(share(x.r) / usShare).toFixed(2)} 全国`, value: x.v, text: mode === "abs" ? count3(x.v) : pct(x.v), color: sci?.color, row: x.r })),
@@ -117,7 +118,7 @@ export function mount(ctx) {
   selInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) clearSel(); });
   function drawDeg() {
     clearSel();
-    const rows = lv().rows.filter((r) => fin(r.v.bachelors) && fin(inc(r)));
+    const rows = lv().rows.filter((r) => (level === "states" || r.unitLevel !== "province") && fin(r.v.bachelors) && fin(inc(r)));
     const useBb = level === "states";
     bbLegendEl.hidden = !useBb;
     degNote.textContent = level === "states"

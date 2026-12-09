@@ -76,7 +76,7 @@ export function mount(ctx) {
   });
   function drawAfford() {
     clearSel();
-    const rows = lv().rows.filter((r) => fin(ratioOf(r)));
+    const rows = lv().rows.filter((r) => (level === "states" || r.unitLevel !== "province") && fin(ratioOf(r)));
     scatter.update({
       points: rows.map((r) => ({ key: r.key, x: inc(r), y: r.v.home_value, s: r.v.population, c: ratioOf(r), label: r.name, sub: r.sub, row: r })),
       labels: topBy(rows, (r) => r.v.population, { n: 6 }).map((x) => x.r.key),
@@ -88,8 +88,8 @@ export function mount(ctx) {
   // --- poverty (urban/rural income ratio, level-matched) -------------------------------------------------------
   let povHist = null;
   let povLevel = "states";
-  const povCountyRows = counties ? counties.rows.filter((r) => fin(r.v.poverty)) : [];
-  const povMetroRows = metros.rows.filter((r) => fin(r.v.poverty));
+  const povCountyRows = counties ? counties.rows.filter((r) => r.unitLevel !== "province" && fin(r.v.poverty)) : [];
+  const povMetroRows = metros.rows.filter((r) => r.unitLevel !== "province" && fin(r.v.poverty));
   const povStateRows = states.rows.filter((r) => fin(r.v.poverty));
   const povOpts = [
     ...(povStateRows.length ? [{ value: "states", label: `省级 (${povStateRows.length})` }] : []),
@@ -139,7 +139,7 @@ export function mount(ctx) {
     });
     function drawPov() {
       const L = povLv();
-      const rows = L.rows.filter((r) => fin(r.v.poverty));
+      const rows = L.rows.filter((r) => (povLevel === "states" || r.unitLevel !== "province") && fin(r.v.poverty));
       pNote.textContent = povLevel === "states"
         ? "省级直接按同年省级城镇收入 ÷ 农村收入计算（如贵州 44,558 ÷ 15,856 ≈ 2.810 倍），不采用下辖县加权。"
         : povLevel === "metros"

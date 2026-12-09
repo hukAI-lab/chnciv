@@ -1,6 +1,6 @@
 [project]
 name = "chnciv"
-version = "0.1.0"
+version = "1.0.2"
 description = "中国六边形策略地图与公开数据年鉴"
 requires-python = ">=3.11"
 dependencies = []  # standard library only, on purpose

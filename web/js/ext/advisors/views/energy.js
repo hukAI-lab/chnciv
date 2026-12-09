@@ -165,8 +165,9 @@ export function mount(ctx) {
     if (!fin(r.value)) return "–";
     if (t?.unit === "MW") return mw(r.value);
     if (t?.unit === "employees") return `${int(r.value)} 人`;
-    if (/tons/.test(t?.unit || "")) return `${count3(r.value)} 吨/年`;
+    if (/tons|tonnes/.test(t?.unit || "")) return `${count3(r.value)} 吨/年`;
     if (/km|平方公里/.test(t?.unit || "")) return `${count3(r.value)} 平方公里`;
+    if (t?.unit) return `${count3(r.value)} ${t.unit}`;
     return fmtValue("float", r.value);
   }
   function flyTo(r) {

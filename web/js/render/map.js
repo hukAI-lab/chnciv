@@ -707,36 +707,149 @@ const observedInsetApps = new WeakSet();
 function observeInsetLayout(app) {
   if (observedInsetApps.has(app)) return;
   observedInsetApps.add(app);
-  // The mobile minimap can open without a camera event. Redraw the fixed inset
-  // as soon as that control (or the lens dock) changes size.
-  const observer = new ResizeObserver(() => app.requestDraw());
-  for (const id of ["minimap-wrap", "lens-dock"]) {
-    const element = document.getElementById(id);
-    if (element) observer.observe(element);
+  // Redraw the fixed South China Sea inset whenever panels, legends, pickers, docks or minimap change size/visibility.
+  const redraw = () => app.requestDraw();
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(redraw);
+    for (const id of ["minimap-wrap", "lens-dock", "lens-area", "legend", "lens-picker", "city-panel", "topbar"]) {
+      const element = document.getElementById(id);
+      if (element) observer.observe(element);
+    }
   }
+  if (typeof MutationObserver === "function") {
+    const mo = new MutationObserver(redraw);
+    mo.observe(document.body, { attributes: true, attributeFilter: ["class"], childList: true });
+    for (const id of ["legend", "lens-picker", "city-panel", "lens-area"]) {
+      const el = document.getElementById(id);
+      if (el) mo.observe(el, { attributes: true, attributeFilter: ["hidden", "class", "style"], childList: true });
+    }
+  }
+}
+
+function visibleObstacles(canvasRect) {
+  const selectors = [
+    "#lens-dock", "#legend", "#lens-picker", "#map-layers-pop",
+    "#city-panel", "#minimap-wrap", "#btn-minimap",
+    ".app-dock", ".cv-maplegend",
+  ];
+  const obs = [];
+  for (const sel of selectors) {
+    for (const el of document.querySelectorAll(sel)) {
+      if (el.hidden) continue;
+      const st = getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") continue;
+      const r = el.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) continue;
+      obs.push({
+        el, sel,
+        x0: r.left - canvasRect.left, y0: r.top - canvasRect.top,
+        x1: r.right - canvasRect.left, y1: r.bottom - canvasRect.top,
+      });
+    }
+  }
+  return obs;
+}
+
+function rectOverlapArea(x, y, w, h, obs) {
+  let area = 0;
+  const x1 = x + w, y1 = y + h;
+  for (const o of obs) {
+    const ox = Math.min(x1, o.x1) - Math.max(x, o.x0);
+    const oy = Math.min(y1, o.y1) - Math.max(y, o.y0);
+    if (ox > 0 && oy > 0) area += ox * oy;
+  }
+  return area;
+}
+
+function placeInsetRect(cam, canvas, pad) {
+  const baseH = Math.min(182, Math.max(128, cam.h * 0.215));
+  const baseW = Math.min(134, Math.max(96, baseH * 0.73));
+  if (canvas.id !== "map") {
+    return { x: cam.w - baseW - pad, y: cam.h - baseH - pad, w: baseW, h: baseH };
+  }
+  const canvasRect = canvas.getBoundingClientRect();
+  const topRect = document.getElementById("topbar")?.getBoundingClientRect();
+  const topBound = Math.max(pad, (topRect ? topRect.bottom - canvasRect.top : 40) + pad);
+  const obs = visibleObstacles(canvasRect);
+
+  // Determine free horizontal span between full-height desktop side docks/panels.
+  let leftBound = pad;
+  let rightBound = cam.w - pad;
+  for (const o of obs) {
+    const tall = (o.y1 - o.y0) > cam.h * 0.55;
+    if (!tall) continue;
+    if (o.x0 > cam.w * 0.45 && o.x1 >= cam.w - 32) rightBound = Math.min(rightBound, o.x0 - pad);
+    if (o.x1 < cam.w * 0.55 && o.x0 <= 32) leftBound = Math.max(leftBound, o.x1 + pad);
+  }
+  if (rightBound - leftBound < 90) { leftBound = pad; rightBound = cam.w - pad; }
+
+  const trySize = (w, h) => {
+    const clampX = (v) => Math.max(leftBound, Math.min(rightBound - w, v));
+    const clampY = (v) => Math.max(topBound, Math.min(cam.h - h - pad, v));
+    const cands = [];
+    const rx = clampX(rightBound - w);
+
+    // 1. Default bottom-right of usable map area (lifted above bottom dock/minimap if needed).
+    let brBottom = cam.h - pad;
+    for (const o of obs) {
+      if (o.x1 > rx && o.x0 < rx + w && o.y0 > cam.h * 0.4) {
+        brBottom = Math.min(brBottom, o.y0 - pad);
+      }
+    }
+    if (brBottom - h >= topBound) cands.push([rx, brBottom - h]);
+
+    // 2. Just left of any bottom-right floating obstacle (e.g. desktop #legend / #lens-picker).
+    const brObs = obs.filter((o) => o.x1 > rx && o.x0 > leftBound + w + pad && o.y1 > cam.h * 0.4);
+    if (brObs.length) {
+      const lx = clampX(Math.min(...brObs.map((o) => o.x0)) - w - pad);
+      let lBottom = cam.h - pad;
+      for (const o of obs) {
+        if (o.x1 > lx && o.x0 < lx + w && o.y0 > cam.h * 0.4) {
+          lBottom = Math.min(lBottom, o.y0 - pad);
+        }
+      }
+      if (lBottom - h >= topBound) cands.push([lx, lBottom - h]);
+    }
+
+    // 3. Top-right of usable map area (clean corner when bottom/right legends or mobile sheets occupy bottom).
+    cands.push([rx, topBound]);
+
+    // 4. Top-left of usable map area (fallback when top-right is blocked).
+    cands.push([clampX(leftBound), topBound]);
+
+    // 5. Bottom-left of usable map area (final fallback).
+    cands.push([clampX(leftBound), clampY(cam.h - h - pad)]);
+
+    let best = null;
+    for (const [cx, cy] of cands) {
+      const ov = rectOverlapArea(cx, cy, w, h, obs);
+      if (ov === 0) return { x: cx, y: cy, w, h, ov: 0 };
+      if (!best || ov < best.ov) best = { x: cx, y: cy, w, h, ov };
+    }
+    return best;
+  };
+
+  let chosen = trySize(baseW, baseH);
+  if (chosen.ov > 0) {
+    // Compact inset for tight mobile + bottom-sheet/legend layouts so it fits cleanly with 0% overlap.
+    const compactH = Math.min(130, Math.max(102, Math.floor((cam.h - topBound) * 0.36)));
+    const compactW = Math.round(compactH * 0.73);
+    const small = trySize(compactW, compactH);
+    if (small.ov < chosen.ov) chosen = small;
+  }
+  return chosen;
 }
 
 // Screen-space overlay: the terrain cache extends past the viewport and moves during pans.
 export function drawScsInset(ctx, cam, inset) {
   const pad = 8;
-  const h = Math.min(182, Math.max(128, cam.h * 0.215));
-  const w = Math.min(134, Math.max(96, h * 0.73));
-  const x = cam.w - w - pad;
-  let bottom = cam.h - pad;
-  if (ctx.canvas.id === "map") {
-    const canvasRect = ctx.canvas.getBoundingClientRect();
-    for (const id of ["lens-dock", "minimap-wrap", "btn-minimap"]) {
-      const box = document.getElementById(id)?.getBoundingClientRect();
-      if (box?.width && box.right > canvasRect.left + x && box.left < canvasRect.right) {
-        bottom = Math.min(bottom, box.top - canvasRect.top - pad);
-      }
-    }
-  }
+  const { x, y, w, h } = placeInsetRect(cam, ctx.canvas, pad);
+  if (ctx.canvas.id === "map") ctx.canvas._scsInsetRect = { x, y, w, h };
   const scale = Math.min((w - 22) / inset.width, (h - 38) / inset.height);
   const ox = (w - inset.width * scale) / 2;
   const dpr = ctx.canvas.width / cam.w;
   ctx.save();
-  ctx.setTransform(dpr, 0, 0, dpr, dpr * x, dpr * (bottom - h));
+  ctx.setTransform(dpr, 0, 0, dpr, dpr * x, dpr * y);
   // Civ-style dark ocean & burnished-gold frame matching the minimap and panels.
   ctx.shadowColor = "rgba(0,0,0,0.55)";
   ctx.shadowBlur = 14;

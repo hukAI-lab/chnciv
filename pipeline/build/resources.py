@@ -1,6 +1,7 @@
 """China's major electricity, mineral and fuel sites on the game grid."""
 
 from collections import defaultdict
+import re
 
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
@@ -40,7 +41,23 @@ TYPE_STYLE = [
 ]
 
 
-UNIT_LABELS = {"km² play area": "平方公里"}
+UNIT_LABELS = {
+    "km² play area": "平方公里",
+    "tonnes/yr": "吨/年",
+    "Mt ore/yr": "百万吨矿石/年",
+    "kt Cu/yr": "千吨铜/年",
+    "kt Mo/yr": "千吨钼/年",
+    "kt Pb+Zn/yr": "千吨铅锌/年",
+    "kt REO/yr": "千吨稀土氧化物/年",
+    "t Ag/yr": "吨银/年",
+    "t Au/yr": "吨金/年",
+    "t PGE/yr": "吨铂族/年",
+    "t U/yr": "吨铀/年",
+}
+
+
+def _clean_name(name):
+    return re.sub(r"\bBejing\b", "Beijing", name) if isinstance(name, str) else name
 
 
 def resource_types(minerals):
@@ -72,8 +89,8 @@ def resource_types(minerals):
 
 def _item(group, value, *, additive=True):
     lead, at, _ = max(group, key=lambda entry: (entry[2] is not None, entry[2] or 0))
-    names = [row["name"] for row, _, _ in group]
-    out = {"type": lead["type"], "name": lead["name"], "value": value, "year": lead["year"],
+    names = [_clean_name(row["name"]) for row, _, _ in group]
+    out = {"type": lead["type"], "name": _clean_name(lead["name"]), "value": value, "year": lead["year"],
            "source_ids": [row["id"] for row, _, _ in group], "detail": "、".join(names),
            **{k: at[k] for k in ("cell", "x", "y", "state", "cbsa")}}
     if at.get("offshore"):

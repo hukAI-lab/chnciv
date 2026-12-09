@@ -29,10 +29,10 @@ export async function mount(ctx) {
   const routeTotal = trade?.routes?.reduce((total, route) => total + route.value_cny, 0);
   const topPort = infra?.ports?.[0], topAir = infra?.airports?.[0];
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: "40 条廊道货值", value: money(routeTotal), sub: `${esc(trade?.vintage || "")} · 按货值` },
+    { label: "40 条廊道估算货值", value: money(routeTotal), sub: "模型校准估算 · 非官方 OD" },
     { label: "吞吐量最高港口", value: topPort ? `${count3(topPort.cargo_tonnes)} 吨` : "–", sub: topPort ? topPort.name : "" },
-    { label: "客运量最高机场", value: topAir ? count3(topAir.passengers) : "–", sub: topAir ? `${topAir.id} 人次 · ${topAir.year}` : "" },
-  ]));
+    { label: "客运量最高机场", value: topAir ? `${count3(topAir.passengers)} 人次` : "–", sub: topAir ? `${topAir.name} · ${topAir.year}` : "" },
+  ]) + (trade ? `<p class="adv-callout">口径提示：公开年鉴未发布分省货运 OD 货值表，本页省际货运廊道与物流区货值为基于省级货运总量与路网距离生成的<b>模型校准估算</b>（非官方分省 OD 统计）；港口与机场为官方年报实测。</p>` : ""));
 
   // --- trade routes ---------------------------------------------------------------------------------------------
   let routes = [], zoneById = new Map(), routeCells = new Map(), overlayOff = null;
@@ -52,7 +52,7 @@ export async function mount(ctx) {
     for (const list of routeCells.values()) list.sort((a, b) => b.value_cny - a.value_cny);
     const vMax = Math.max(1, ...routes.map((r) => r.value_cny));
 
-    const rBody = section(el, { title: "货运廊道", kicker: esc(trade.vintage || ""), note: `${esc(trade.rule || "")}` });
+    const rBody = section(el, { title: "省际货运廊道（模型校准估算）", kicker: esc(trade.vintage || ""), note: `${esc(trade.rule || "")}` });
     // Mode mix of the routes, value-weighted.
     const modeTot = {};
     for (const r of routes) {
@@ -61,7 +61,7 @@ export async function mount(ctx) {
       else if (r.top_mode) modeTot[r.top_mode] = (modeTot[r.top_mode] || 0) + r.value_cny;
     }
     const modeParts = (trade.modes || []).map((m) => ({ key: m.id, label: m.name, value: modeTot[m.id] || 0, color: MODE_COLOR[m.id] || "#999", text: money((modeTot[m.id] || 0)) })).filter((p) => p.value > 0);
-    rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${routes.length} 条廊道货值（按主导方式归类，非分方式实测拆分）</h4>`);
+    rBody.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${routes.length} 条廊道估算货值（模型校准 · 按主导方式归类）</h4>`);
     const modeBar = shareBar(rBody, {
       parts: modeParts,
       onHover: (p) => { api.modeHot = p ? p.key : null; redraw(); },
@@ -92,11 +92,17 @@ export async function mount(ctx) {
     const drawRoutes = () => {
       const vis = visibleRoutes();
       rHost.innerHTML = "";
+      const shortComm = (s) => {
+        const txt = String(s || "–");
+        const first = txt.split(/[、，,与及]/)[0];
+        return first.length <= 6 ? first : `${first.slice(0, 6)}…`;
+      };
       routeBars = barList(rHost, {
-        rank: !st.mode && !st.zone, ariaLabel: "主要省际货运廊道", max: vMax,
+        rank: !st.mode && !st.zone, ariaLabel: "主要省际货运廊道（模型校准估算）", max: vMax,
         rows: vis.map((r) => ({
           key: r.key, label: r.label, value: r.value_cny, text: money(r.value_cny), color: MODE_COLOR[r.top_mode],
-          sub: `${modeName.get(r.top_mode) || r.top_mode} · ${comm[r.top_commodity] || "–"}`, full: `#${r.rank} ${zoneById.get(r.a)?.name || r.a} ⇄ ${zoneById.get(r.b)?.name || r.b}`,
+          sub: `${modeName.get(r.top_mode) || r.top_mode} · ${shortComm(comm[r.top_commodity])}`,
+          full: `#${r.rank} ${zoneById.get(r.a)?.name || r.a} ⇄ ${zoneById.get(r.b)?.name || r.b} · ${modeName.get(r.top_mode) || r.top_mode} · ${comm[r.top_commodity] || "–"}（模型校准估算）`,
         })),
         selected: st.route?.key,
         onHover: (row) => {
@@ -145,8 +151,8 @@ export async function mount(ctx) {
       rDetail.innerHTML = `<div class="adv-card-detail">
         <h4 class="adv-h4">#${r.rank} ${esc(zoneById.get(r.a)?.name || r.a)} ⇄ ${esc(zoneById.get(r.b)?.name || r.b)}</h4>
         ${tiles([
-          { label: "货值", value: money(r.value_cny), sub: "双向合计（按主导方式归类）" },
-          { label: "货运量", value: `${count3(r.tonnes)} 吨`, sub: "" },
+          { label: "估算货值", value: money(r.value_cny), sub: "双向模型校准（非官方 OD）" },
+          { label: "估算货运量", value: `${count3(r.tonnes)} 吨`, sub: "模型校准估算" },
           { label: "锚点直线距离", value: `${int(r.dist_km)} 公里`, sub: "省域锚点间大圆直线距离" },
         ])}
         <p class="adv-note"><b>${parts.length ? "运输方式" : "主导运输方式"}：</b> ${parts.length ? parts.map(([m, s]) => `${esc(modeName.get(m) || m)} ${pct(s)}`).join(" · ") : `${esc(modeName.get(r.top_mode) || r.top_mode || "–")}（廊道按主导方式归类，非分方式实测拆分）`}。<b>主要货物：</b> ${esc(comm[r.top_commodity] || "–")}。</p>
@@ -155,9 +161,13 @@ export async function mount(ctx) {
     }
 
     // Zones table.
+    const zones = (trade.zones || []).map((z) => ({ ...z, key: z.id }));
+    const foreignTotal = (z) => fin(z.totals_cny?.import) && fin(z.totals_cny?.export) ? z.totals_cny.import + z.totals_cny.export : null;
+    const hasWithin = zones.some((z) => fin(z.totals_cny?.within));
+    const hasForeign = zones.some((z) => fin(foreignTotal(z)));
     const zBody = section(el, {
-      title: "省级物流区",
-      note: "展示省级物流区及货运往来。悬停高亮区域，点击查看廊道和往来地区。",
+      title: "省级物流区（估算汇总）",
+      note: `展示省级物流区及入图廊道估算货值。悬停高亮区域，点击查看往来廊道。${!hasWithin || !hasForeign ? "区内与外贸分项暂缺，相关空列已隐藏。" : ""}`,
     });
     const zoneHighlight = (z) => {
       const cells = new Set();
@@ -165,8 +175,12 @@ export async function mount(ctx) {
       if (!cells.size && z.anchor?.cell != null) cells.add(z.anchor.cell);
       return { cells, cities: z.anchor?.city ? new Set([z.anchor.city]) : undefined, label: z.name };
     };
-    const zones = (trade.zones || []).map((z) => ({ ...z, key: z.id }));
-    const foreignTotal = (z) => fin(z.totals_cny?.import) && fin(z.totals_cny?.export) ? z.totals_cny.import + z.totals_cny.export : null;
+    const zCols = [
+      { key: "name", label: "物流区", align: "l", width: "minmax(0,1.9fr)", value: (z) => z.short || z.name, html: (z) => `${esc(z.short || z.name)} <span class="sub">${esc((z.states || []).join("–"))}</span>`, tip: (z) => z.name },
+      ...(hasWithin ? [{ key: "within", label: "区内", value: (z) => z.totals_cny?.within, text: (z) => money((z.totals_cny?.within ?? NaN)), title: "起讫点均在本区" }] : []),
+      { key: "other", label: "区际估算货值", short: "区际估算货值", value: (z) => z.totals_cny?.other_zones, text: (z) => money((z.totals_cny?.other_zones ?? NaN)), title: "与其他物流区入图廊道估算货值合计（非官方 OD）", bar: { max: Math.max(...zones.map((z) => z.totals_cny?.other_zones || 0), 1), color: "rgba(47,164,184,.3)" } },
+      ...(hasForeign ? [{ key: "foreign", label: "进出口合计", short: "外贸", value: (z) => foreignTotal(z), text: (z) => money(foreignTotal(z)), hideBelow: 380 }] : []),
+    ];
     zTable = createTable(zBody, {
       caption: "省级物流区", rank: true, maxHeight: 260, search: "搜索物流区",
       searchText: (z) => `${z.name} ${(z.states || []).map((a) => data.provAlias?.get(a)?.text || a).join(" ")}`,
@@ -178,12 +192,7 @@ export async function mount(ctx) {
         const hay = `${z.name} ${(z.states || []).map((a) => data.provAlias?.get(a)?.text || a).join(" ")}`.toLowerCase();
         return tokens.every((t) => hay.includes(t));
       },
-      columns: [
-        { key: "name", label: "物流区", align: "l", width: "minmax(0,1.9fr)", value: (z) => z.short || z.name, html: (z) => `${esc(z.short || z.name)} <span class="sub">${esc((z.states || []).join("–"))}</span>`, tip: (z) => z.name },
-        { key: "within", label: "区内", value: (z) => z.totals_cny?.within, text: (z) => money((z.totals_cny?.within ?? NaN)), title: "起讫点均在本区" },
-        { key: "other", label: "区际货运", short: "与其他物流区往来", value: (z) => z.totals_cny?.other_zones, text: (z) => money((z.totals_cny?.other_zones ?? NaN)), bar: { max: Math.max(...zones.map((z) => z.totals_cny?.other_zones || 0), 1), color: "rgba(47,164,184,.3)" } },
-        { key: "foreign", label: "进出口合计", short: "外贸", value: (z) => foreignTotal(z), text: (z) => money(foreignTotal(z)), hideBelow: 380 },
-      ],
+      columns: zCols,
       rows: zones, sort: { key: "other", dir: "desc" },
       onHover: (z) => link.hover(z ? zoneHighlight(z) : null),
       onClick: (z) => setZone(st.zone === z.id ? null : z.id),
@@ -323,7 +332,7 @@ export async function mount(ctx) {
     let show = "both";
     segmented(mBody, {
       label: "显示", value: show,
-      options: [{ value: "both", label: "港口与机场" }, { value: "ports", label: "港口" }, { value: "air", label: "机场" }, { value: "none", label: "仅显示廊道" }],
+      options: [{ value: "both", label: "全部" }, { value: "ports", label: "港口" }, { value: "air", label: "机场" }, { value: "none", label: "仅廊道" }],
       onChange: (x) => { show = x; drawSites(); },
     });
     const sizeBox = mk("div");
@@ -366,7 +375,7 @@ export async function mount(ctx) {
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, [...(trade?.sources || []), ...(infra?.sources || [])], [
     esc(trade?.path_note || ""),
-    "省级货运只汇总资料覆盖的廊道，港口和机场均采用名录所列年度数据。",
+    "省际货运廊道与物流区货值为基于省级货运总量与路网距离的模型校准估算（非官方分省 OD 统计）；港口和机场采用官方公开年度实测。",
   ]));
 
   return {

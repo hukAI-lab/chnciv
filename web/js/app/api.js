@@ -67,11 +67,20 @@ const DEBOUNCE_MS = 350;
  */
 export function createHashState(opts) {
   const extras = new Map(); // key -> {get, set}
+  const pendingExtras = new Map(); // unknown hash keys preserved until their extension registers
   let timer = 0;
   let lastWritten = location.hash;
   let applying = false;
 
   const params = (hash) => new URLSearchParams(String(hash || "").replace(/^#/, ""));
+  const capturePending = (hash) => {
+    pendingExtras.clear();
+    for (const [k, v] of params(hash)) {
+      if (!CORE_KEYS.has(k) && !extras.has(k) && v !== "") pendingExtras.set(k, v);
+    }
+  };
+  capturePending(location.hash);
+
   const readExtras = () => {
     const out = [];
     for (const [key, h] of extras) {
@@ -82,6 +91,9 @@ export function createHashState(opts) {
         console.error(`hash key "${key}" get() failed`, err);
       }
       if (v != null && v !== "") out.push([key, String(v)]);
+    }
+    for (const [key, v] of pendingExtras) {
+      if (!extras.has(key) && v != null && v !== "") out.push([key, String(v)]);
     }
     return out;
   };
@@ -94,7 +106,16 @@ export function createHashState(opts) {
   const sig = (core, ex) => `${core.lens || ""}|${core.city || ""}|${core.state || ""}|${ex.map((e) => e.join("=")).join("&")}`;
   const hashSig = (hash) => {
     const p = params(hash);
-    const ex = [...extras.keys()].filter((k) => p.get(k)).map((k) => [k, p.get(k)]);
+    const ex = [];
+    for (const k of extras.keys()) {
+      const v = p.get(k);
+      if (v) ex.push([k, v]);
+    }
+    for (const k of pendingExtras.keys()) {
+      if (extras.has(k)) continue;
+      const v = p.get(k);
+      if (v) ex.push([k, v]);
+    }
     return sig(parseHash(hash), ex);
   };
   let entrySig = hashSig(location.hash);
@@ -136,6 +157,7 @@ export function createHashState(opts) {
   }
 
   function applyCurrent(initial = false) {
+    capturePending(location.hash);
     const p = params(location.hash);
     applying = true;
     try {
@@ -160,7 +182,8 @@ export function createHashState(opts) {
     if (CORE_KEYS.has(key)) throw new Error(`hash key "${key}" is reserved`);
     if (!h || typeof h.get !== "function" || typeof h.set !== "function") throw new Error("hash.register needs {get, set}");
     extras.set(key, h);
-    const v = params(location.hash).get(key);
+    const v = params(location.hash).get(key) ?? pendingExtras.get(key) ?? null;
+    pendingExtras.delete(key);
     if (v != null) {
       queueMicrotask(() => {
         if (extras.get(key) !== h) return;
@@ -414,7 +437,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
   }
   const parse = (v) => new Set(String(v).split(",").map((s) => s.trim()).filter(Boolean));
   function hashSet(v) {
-    wanted = v == null ? null : parse(v);
+    wanted = v == null || v === "" ? null : parse(v);
     for (const t of toggles.values()) setOn(t, wanted ? wanted.has(t.id) : t.def);
     render();
     onChange?.();

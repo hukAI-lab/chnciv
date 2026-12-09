@@ -15,10 +15,12 @@ export function mount(ctx) {
   const { states, metros, counties } = data.levels;
   const yrs = n.growth_years || [];
 
+  const metroSameLevel = metros.rows.filter((r) => r.unitLevel !== "province");
+  const countySameLevel = counties ? counties.rows.filter((r) => r.unitLevel !== "province") : [];
   el.insertAdjacentHTML("beforeend", tiles([
     { label: "常住人口", value: count3(n.population), sub: data.vintage },
     { label: `复合年均增长 ${yrs.join("–")}`, value: signedPct(n.growth, 2), sub: "常住人口统计" },
-    { label: "城市", value: int(metros.rows.length), sub: counties ? `${int(counties.rows.length)} 个县级行政区` : "" },
+    { label: "城市", value: int(metroSameLevel.length), sub: counties ? `${int(countySameLevel.length)} 个县级行政区（另含台湾省全口径）` : "" },
   ]));
 
   // --- the map: growth by default, so the map tells the same story as the first chart ---------------------------
@@ -44,9 +46,10 @@ export function mount(ctx) {
   function drawGrowth() {
     gHost.innerHTML = "";
     const lv = gLevel === "metros" ? metros : states;
+    const pool = gLevel === "metros" ? metroSameLevel : states.rows;
     const min = gLevel === "metros" ? METRO_MIN : 0;
-    const fast = topBy(lv.rows, (r) => r.v.growth, { n: 8, min });
-    const slow = topBy(lv.rows, (r) => r.v.growth, { n: 8, min, asc: true });
+    const fast = topBy(pool, (r) => r.v.growth, { n: 8, min });
+    const slow = topBy(pool, (r) => r.v.growth, { n: 8, min, asc: true });
     const max = Math.max(...[...fast, ...slow].map((x) => Math.abs(x.v)));
     const spanOf = (r) => {
       const o = gLevel === "metros" ? r.ref : app.data.states?.[r.ref];
@@ -94,12 +97,12 @@ export function mount(ctx) {
   binInfo.className = "adv-brushinfo";
   dBody.appendChild(binInfo);
   let hist = null;
-  const usDensity = counties.rows.reduce((a, r) => a + (r.v.population || 0), 0) / counties.rows.reduce((a, r) => a + (r.v.land_km2 || 0), 0);
+  const usDensity = countySameLevel.reduce((a, r) => a + (r.v.population || 0), 0) / countySameLevel.reduce((a, r) => a + (r.v.land_km2 || 0), 0);
   const cByKey = counties.byKey;
   const densRamp = RAMPS.heat;
   function drawHist() {
     histHost.innerHTML = "";
-    const vals = counties.rows.map((r) => ({ key: r.key, v: r.v.density, w: r.v.population }));
+    const vals = countySameLevel.map((r) => ({ key: r.key, v: r.v.density, w: r.v.population }));
     const pos = vals.map((d) => d.v).filter((v) => fin(v) && v > 0);
     const minObs = pos.length ? Math.min(...pos) : 0.08;
     const maxObs = pos.length ? Math.max(...pos) : 120000;
@@ -129,22 +132,22 @@ export function mount(ctx) {
   aBody.appendChild(aCtl);
   aCtl.innerHTML = `<span class="adv-note">地图设色</span><button type="button" class="adv-mini" data-map="age">年龄中位数</button><button type="button" class="adv-mini" data-map="foreign_born">外来人口</button>`;
   aCtl.addEventListener("click", (e) => { const v = e.target.closest("[data-map]")?.dataset.map; if (v) picker.set(v); });
-  const dDom = robustDomain(counties.rows.map((r) => r.v.density), 0.02, true) || [1, 2000];
+  const dDom = robustDomain(countySameLevel.map((r) => r.v.density), 0.02, true) || [1, 2000];
   const dColor = colorScale({ type: "seq", domain: dDom, log: true, ramp: RAMPS.heat });
-  const big = topBy(counties.rows, (r) => r.v.population, { n: 6 }).map((x) => x.r.key);
+  const big = topBy(countySameLevel, (r) => r.v.population, { n: 6 }).map((x) => x.r.key);
   const scatter = createScatter(aBody, {
     height: 310,
-    points: counties.rows.map((r) => ({ key: r.key, x: r.v.median_age, y: r.v.foreign_born, s: r.v.population, c: r.v.density, label: r.name, sub: r.sub, row: r })),
+    points: countySameLevel.map((r) => ({ key: r.key, x: r.v.median_age, y: r.v.foreign_born, s: r.v.population, c: r.v.density, label: r.name, sub: r.sub, row: r })),
     x: { label: "年龄中位数", fmt: (v) => String(+v.toFixed(0)) },
     y: { label: "外来人口", fmt: (v) => fmtShort("pct", v) },
     size: { label: "人口", fmt: count3, max: 14, min: 1.4 },
     color: (c) => dColor(c), colorLabel: "人口密度", colorFmt: (v) => `${fmtValue("float", v)} 人/平方公里`,
     labels: big,
-    refX: fin(medianOf(counties.rows, "median_age")) ? [{ v: medianOf(counties.rows, "median_age"), label: "县级中位数" }] : [],
+    refX: fin(medianOf(countySameLevel, "median_age")) ? [{ v: medianOf(countySameLevel, "median_age"), label: "县级中位数" }] : [],
     onHover: (p) => link.hover(p ? rowsHighlight(counties, [p.row]) : null),
     onClick: (p) => counties.focus(p.row),
     onBrush: (set) => {
-      const sel = set ? counties.rows.filter((r) => set.has(r.key)) : [];
+      const sel = set ? countySameLevel.filter((r) => set.has(r.key)) : [];
       link.base(sel.length ? rowsHighlight(counties, sel, { dim: true }) : null, { frame: sel.length > 1 });
       selInfo.innerHTML = sel.length ? selSummary(sel) : "";
     },

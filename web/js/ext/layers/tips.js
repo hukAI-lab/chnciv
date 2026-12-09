@@ -66,10 +66,10 @@ export const tips = {
     const b = rt.b?.short || rt.b?.name || r.b;
     const mode = t.modes?.find((m) => m.id === r.top_mode)?.name;
     return [
-      `<b>${esc(a)} ⇄ ${esc(b)}</b> ${muted(`#${esc(r.rank)}`)}`,
-      `<b>${cny(r.value_cny)}</b> · ${tonnesZh(r.tonnes)}（${esc(t.year ?? "")}）`,
+      `<b>${esc(a)} ⇄ ${esc(b)}</b> ${muted(`#${esc(r.rank)} · 模型校准估算`)}`,
+      `估算货值 <b>${cny(r.value_cny)}</b> · ${tonnesZh(r.tonnes)}（${esc(t.year ?? "")}）`,
       esc([mode, t.commodities?.[r.top_commodity]].filter(Boolean).join(" · ")),
-      muted(esc(t.path_note || "")),
+      muted("非官方分省 OD 统计；" + esc(t.path_note || "")),
     ].join("<br>");
   },
 };

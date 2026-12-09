@@ -155,7 +155,8 @@ export function mount(ctx) {
   function drawFood() {
     fHost.innerHTML = "";
     const lv = data.levels[fLevel];
-    const list = topBy(lv.rows, (r) => ratio(r.v.y_food, r.v.employed), { n: 10, min: fLevel === "metros" ? 100000 : 0 });
+    const pool = fLevel === "metros" ? lv.rows.filter((r) => r.unitLevel !== "province") : lv.rows;
+    const list = topBy(pool, (r) => ratio(r.v.y_food, r.v.employed), { n: 10, min: fLevel === "metros" ? 100000 : 0 });
     barList(fHost, {
       rank: true, ariaLabel: "农林牧渔就业人数",
       rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: `${count3(x.r.v.y_food)} 人就业`, value: x.v, text: pct(x.v), color: food?.color, row: x.r })),

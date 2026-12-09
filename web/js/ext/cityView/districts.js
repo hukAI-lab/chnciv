@@ -154,18 +154,23 @@ function topTable(row, ddata) {
   const top = row?.top || [];
   if (!top.length) return "";
   const max = Math.max(...top.map((t) => t.lq || 0), 1);
+  const hasPay = top.some((t) => t.avg_pay != null);
+  const hasOty = top.some((t) => t.oty_pct != null);
+  const gridCols = hasPay && hasOty ? "" : ` style="grid-template-columns:minmax(0,1fr) 68px 52px${hasPay ? " 46px" : ""}${hasOty ? " 46px" : ""}"`;
+  const fmtEmp = (n) => (n == null ? "–" : Math.abs(n) >= 1e4 ? compact(n) : int(n));
   return `<h4 class="cv-h4">优势行业 <span class="muted">按区位商</span></h4>
   <div class="cv-top" role="table" aria-label="优势行业">
-    <div class="cv-top-r cv-top-hd" role="row"><span role="columnheader">工业</span><span role="columnheader">就业</span><span role="columnheader">全国比</span><span role="columnheader">薪酬</span><span role="columnheader">同比</span></div>
+    <div class="cv-top-r cv-top-hd" role="row"${gridCols}><span role="columnheader">行业</span><span role="columnheader">就业</span><span role="columnheader">全国比</span>${hasPay ? `<span role="columnheader">薪酬</span>` : ""}${hasOty ? `<span role="columnheader">同比</span>` : ""}</div>
     ${top.map((t) => {
       const title = ddata.industries?.[t.naics]?.title || `行业代码 ${t.naics}`;
       const lb = !!t.lower_bound;
-      return `<div class="cv-top-r" role="row" title="${esc(title)} (行业代码 ${esc(t.naics)})${lb ? `。数值为下限。` : ""}">
+      const smallTip = t.emp != null && t.emp < 5000 ? "（小样本行业）" : "";
+      return `<div class="cv-top-r" role="row"${gridCols} title="${esc(title)}（行业代码 ${esc(t.naics)}）${smallTip}${lb ? "。数值为下限。" : ""}">
         <span role="cell" class="cv-top-n">${esc(title)}<i style="width:${((Math.log(1 + (t.lq || 0)) / Math.log(1 + max)) * 100).toFixed(1)}%"></i></span>
-        <span role="cell">${ge(lb)}${compact(t.emp)}</span>
-        <span role="cell"><b>${t.lq != null ? `${ge(lb)}${t.lq.toFixed(1)}` : "–"}</b></span>
-        <span role="cell">${money(t.avg_pay)}</span>
-        <span role="cell" class="${t.oty_pct == null ? "" : t.oty_pct >= 0 ? "good" : "bad"}">${signed(t.oty_pct)}</span></div>`;
+        <span role="cell">${ge(lb)}${fmtEmp(t.emp)}</span>
+        <span role="cell"><b>${t.lq != null ? `${ge(lb)}×${t.lq.toFixed(1)}` : "–"}</b></span>
+        ${hasPay ? `<span role="cell">${money(t.avg_pay)}</span>` : ""}
+        ${hasOty ? `<span role="cell" class="${t.oty_pct == null ? "" : t.oty_pct >= 0 ? "good" : "bad"}">${signed(t.oty_pct)}</span>` : ""}</div>`;
     }).join("")}
   </div>`;
 }

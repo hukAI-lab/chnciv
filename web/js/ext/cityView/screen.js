@@ -114,11 +114,10 @@ function header(m) {
       <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? `（${c.gdp_year}）` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${
         pc.val != null ? `<span class="cv-sub" title="${esc(pc.tip)}">${money(pc.val)} 人均 · ${esc(pc.shortTag)}</span>` : ""}</div>
     </div>
-    <div class="cv-ranks" aria-label="${cities.length} 个城市的排名">
-      ${rankBadge(r.population, N("population"), "人口")}
-      ${rankBadge(r.gdp, N("gdp"), "GDP")}
-      ${rankBadge(r.gdp_per_capita, N("gdp_per_capita"), "人均 GDP")}
-      ${rankBadge(r.growth, N("growth"), "年均增长", r.growth != null ? `年均增长排名 #${r.growth} / ${N("growth")}（1 为增长最快）` : "")}
+    <div class="cv-ranks" aria-label="${c.unit_level === "province" ? "省级全口径统计单元" : `${N("population")} 个城市的排名`}">
+      ${c.unit_level === "province"
+        ? `<div class="cv-rank silver" title="台湾省按省级全口径计入 34 省排名，不与单个地级市直接排位"><span class="cv-medal">省级</span><span class="cv-rank-l">见 34 省排名</span></div>`
+        : `${rankBadge(r.population, N("population"), "人口")}${rankBadge(r.gdp, N("gdp"), "GDP")}${rankBadge(r.gdp_per_capita, N("gdp_per_capita"), "人均 GDP")}${rankBadge(r.growth, N("growth"), "年均增长", r.growth != null ? `年均增长排名 #${r.growth} / ${N("growth")}（1 为增长最快）` : "")}`}
     </div>
   </header>
   <nav class="cv-tabs" aria-label="城市视图栏目">
@@ -183,12 +182,14 @@ function citizens(m) {
     </div>
     <div class="cv-stats">
       ${row("pop", "👥", `就业居民（${empYr}）`, c.employed, null, int, null, empPop || c.population, empSub, usEmpShare != null && (empPop || c.population) ? usEmpShare * (empPop || c.population) : null)}
-      ${row("unemployment", "😐", "失业率", c.unemployment, n.unemployment, (x) => pct(x), "low")}
+      ${c.unemployment != null || n.unemployment != null ? row("unemployment", "😐", "失业率", c.unemployment, n.unemployment, (x) => pct(x), "low") : ""}
       ${row("l-income", "💵", `人均可支配收入${incYr ? `（${incYr}）` : ""}`, c.median_income, n.median_income, dollars, "high")}
-      ${row("l-homeownership", "🔑", "月租金中位数", c.median_rent, n.median_rent, dollars, null)}
+      ${c.median_rent != null || n.median_rent != null ? row("l-homeownership", "🔑", "月租金中位数", c.median_rent, n.median_rent, dollars, null) : ""}
       ${row("l-home", "🏠", `住宅均价${homeYr ? `（${homeYr}）` : ""}`, c.home_value, n.home_value, fmtHome, null)}
-      ${row(null, "⚖️", "租金收入比", c.rent_burden, n.rent_burden, (x) => pct(x), "low")}
+      ${c.rent_burden != null || n.rent_burden != null ? row(null, "⚖️", "租金收入比", c.rent_burden, n.rent_burden, (x) => pct(x), "low") : ""}
     </div>
+    ${c.unemployment == null && n.unemployment == null && c.median_rent == null && n.median_rent == null && c.rent_burden == null && n.rent_burden == null
+      ? `<p class="cv-note">月租金、租金收入比及城镇调查失业率当前缺测，相关空项已隐藏。</p>` : ""}
     <div class="cv-legend-tiles">${tileLegend(m)}<p>${tilesNote}</p></div>
     <h4 class="cv-h4">下辖区县 <span class="muted">（${(c.counties || []).length}）</span></h4>
     <div class="cv-counties" data-counties><p class="muted cv-note">正在加载县级数据…</p></div>
@@ -326,26 +327,37 @@ function economy(m) {
     : natGdpRef
       ? `${c.gdp_year} 大陆 GDP · ${popShareText}`
       : "缺同年全国分母";
+  const fmtFxUnit = (s) => String(s || "")
+    .replace(/\bmillion HKD\b/g, "百万港元")
+    .replace(/\bmillion MOP\b/g, "百万澳门元")
+    .replace(/\bmillion USD\b/g, "百万美元")
+    .replace(/\bmillion TWD\b/g, "百万新台币")
+    .replace(/\(/g, "（").replace(/\)/g, "）");
+  const fmtFxRate = (s) => String(s || "")
+    .replace(/\bHKD per 1 CNY\b/g, "港元/元人民币")
+    .replace(/\bMOP per 1 CNY\b/g, "澳门元/元人民币")
+    .replace(/\bCNY per 1 USD\b/g, "元人民币/美元");
   const fxNote = c.gdp_fx
-    ? ` 汇率换算：${int(c.gdp_fx.local_amount)} ${c.gdp_fx.local_unit}（${c.gdp_fx.gdp_source_table}），按 ${c.gdp_fx.rate_value} ${c.gdp_fx.rate_direction}（${c.gdp_fx.fx_source_table}）折算人民币。`
+    ? ` 汇率换算：${int(c.gdp_fx.local_amount)} ${fmtFxUnit(c.gdp_fx.local_unit)}（${c.gdp_fx.gdp_source_table}），按 ${c.gdp_fx.rate_value} ${fmtFxRate(c.gdp_fx.rate_direction)}（${c.gdp_fx.fx_source_table}）折算人民币。`
     : "";
   const gdpNote = c.gdp_note ? ` 口径提示：${c.gdp_note}。` : "";
   return `
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
     <h3 id="cv-h-economy">${icon("y-gold", "💰", { size: 15 })}经济</h3>
     <div class="cv-gdp">
-      <div${c.gdp_note ? ` title="${esc(c.gdp_note)}"` : ""}><span class="lbl">GDP${c.gdp_year ? `（${c.gdp_year}）` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} / ${countOf(cities, "gdp")}${c.gdp_note ? " · 二级汇总" : ""}</small>` : ""}</div>
+      <div${c.gdp_note ? ` title="${esc(c.gdp_note)}"` : ""}><span class="lbl">GDP${c.gdp_year ? `（${c.gdp_year}）` : ""}</span><b style="white-space:nowrap">${money(c.gdp)}</b>${
+        r.gdp != null ? `<small>#${r.gdp} / ${countOf(cities, "gdp")}${c.gdp_note ? " · 二级汇总" : ""}</small>`
+          : c.unit_level === "province" ? `<small>省级全口径（见 34 省排名）</small>` : ""}</div>
       <div title="${esc(pc.tip)}"><span class="lbl">人均 GDP</span><b style="white-space:nowrap">${money(perCap)}</b>${
         pc.val != null ? `<small class="${usPerCap != null ? (perCap >= usPerCap ? "good" : "bad") : ""}">${esc(pc.tag)}${usPerCap != null ? ` · 全国 ${money(usPerCap)}` : ""}</small>` : ""}</div>
       <div title="${esc(isHmt ? "全国 GDP 与人口分母均为中国大陆 31 省区市口径" : `分子：${c.name} ${c.gdp_year || ""} 年 GDP；分母：${c.gdp_year || ""} 年大陆全国 GDP${natPopRef ? `；人口占比：${popYear} 年本地人口 ÷ ${popRefLbl}人口（${int(natPopRef)}）` : ""}`)}"><span class="lbl">占全国 GDP</span><b>${gdpShare}</b><small>${esc(gdpShareSub)}</small></div>
     </div>
-    <h4 class="cv-h4">五维产出 <span class="muted">城市排名</span></h4>
+    <h4 class="cv-h4">五维产出 <span class="muted">${c.unit_level === "province" ? "省级全口径" : "城市排名"}</span></h4>
     <div class="cv-yields">${yields}</div>
-    <h4 class="cv-h4">分行业 GDP <span class="muted">刻度表示全国占比</span></h4>
-    ${gi.length ? `<div class="cv-inds">${gi.slice(0, 8).map(gdpRow).join("")}</div>
-      ${gi.length > 8 ? `<details class="cv-more"><summary>全部 ${gi.length} 个行业</summary><div class="cv-inds">${gi.slice(8).map(gdpRow).join("")}</div></details>` : ""}`
-      : `<p class="muted cv-note">暂无该城市的分行业 GDP。</p>`}
-    <p class="cv-note">${esc(nat.gdp_vintage || "各地公开统计")}${(nat.gdp_vintage || "").includes("人民币当年价") ? "" : "，人民币当年价"}。×N 表示该行业在本地 GDP 中的占比为全国的 N 倍。${esc(gdpNote)}${esc(fxNote)}${
+    ${gi.length ? `<h4 class="cv-h4">分行业 GDP <span class="muted">刻度表示全国占比</span></h4>
+      <div class="cv-inds">${gi.slice(0, 8).map(gdpRow).join("")}</div>
+      ${gi.length > 8 ? `<details class="cv-more"><summary>全部 ${gi.length} 个行业</summary><div class="cv-inds">${gi.slice(8).map(gdpRow).join("")}</div></details>` : ""}` : ""}
+    <p class="cv-note">${esc(nat.gdp_vintage || "各地公开统计")}${(nat.gdp_vintage || "").includes("人民币当年价") ? "" : "，人民币当年价"}。${gi.length ? "×N 表示该行业在本地 GDP 中的占比为全国的 N 倍。" : "公开统计暂未发布分城 20 门类行业 GDP 明细。"}${esc(gdpNote)}${esc(fxNote)}${
       gi.some((d) => d.estimated) ? " ≈ 表示含估算值。" : ""}${
       gi.some((d) => d.undisclosed) ? " 未披露部分按总量与分项之差列示。" : ""}</p>
   </section>`;
@@ -358,7 +370,7 @@ function workforce(m) {
     return `<div class="cv-bld${spec ? " spec" : ""}" title="${esc(d.label)}: ${int(d.jobs)} 名居民在此行业就业（${pct(d.share)}；全国 ${pct(d.natShare)}）">
       ${medallion(d.icon, "•", d.color, 17)}
       <div class="cv-bld-t"><span class="cv-bld-n">${esc(d.short)}</span>
-        <span class="cv-bld-v">${compact(d.jobs)} <small>${pct(d.share, 1)}</small></span></div>
+        <span class="cv-bld-v">${d.jobs >= 1e4 ? compact(d.jobs) : int(d.jobs)} <small>${pct(d.share, 1)}</small></span></div>
       ${lqBadge(d.lq)}
     </div>`;
   }).join("");
@@ -419,9 +431,9 @@ const COMPARE = {
   ],
   housing: [
     ["住宅均价", (c) => c.home_value, (v) => (v == null ? "–" : `${dollars(v)}/平方米`)],
-    ["月租金", (c) => c.median_rent, (v) => (v == null ? "–" : dollars(v))],
-    ["租金收入比", (c) => c.rent_burden, (v) => pct(v, 0)],
-    ["失业率", (c) => c.unemployment, (v) => pct(v)],
+    ["房价收入比", (c) => (c.home_value != null && c.median_income > 0 ? c.home_value / c.median_income : null), (v) => `×${v.toFixed(2)}`],
+    ["通勤时间", (c) => c.commute, (v) => `${Math.round(v)} 分钟`],
+    ["就业居民", (c) => c.employed, (v) => (v >= 1e4 ? popShort(v) : int(v))],
   ],
 };
 
@@ -443,10 +455,13 @@ export function compareTable(m, set = "size") {
 }
 
 function compare(m) {
+  const lead = m.city.unit_level === "province"
+    ? `台湾省为省级全口径单元，下方列出人口规模最接近的 ${m.peers.length} 座城市供量级参考。点击查看。`
+    : `列出人口规模最接近的 ${m.peers.length} 个城市。点击查看。`;
   return `
   <section class="cv-sec" id="cv-compare" data-sec="compare" aria-labelledby="cv-h-compare">
     <h3 id="cv-h-compare">${icon("layers", "⚖️", { size: 15 })}对比</h3>
-    <p class="cv-lead">列出人口规模最接近的 ${m.peers.length} 个城市。点击查看。</p>
+    <p class="cv-lead">${lead}</p>
     <div class="cv-seg" role="group" aria-label="指标">
       <button type="button" data-set="size" aria-pressed="true">人口与经济</button>
       <button type="button" data-set="housing" aria-pressed="false">住房与就业</button>
@@ -457,7 +472,7 @@ function compare(m) {
 
 function footer(m) {
   const nat = m.nation;
-  return `<div class="cv-foot">来源： ${esc(nat.vintage)}${nat.gdp_vintage ? `；地区生产总值： ${esc(nat.gdp_vintage)}` : ""}；人口普查、地方年鉴与公开资源名录。排名覆盖 ${m.cityList.length} 个城市的有效值。
+  return `<div class="cv-foot">来源： ${esc(nat.vintage)}${nat.gdp_vintage ? `；地区生产总值： ${esc(nat.gdp_vintage)}` : ""}；人口普查、地方年鉴与公开资源名录。排名覆盖 ${countOf(m.cityList, "population")} 个城市的有效值（台湾省按省级全口径计入 34 省排名）。
     <a href="#" data-pedia>年鉴 ›</a></div>`;
 }
 

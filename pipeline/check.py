@@ -320,6 +320,7 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS, dig
         r.warn(f"cities.json: expected exactly one capital, found {capitals}")
     n = ctx["n"] if ctx else None
     abbrs = {s.get("abbr") for s in ctx["states"] if isinstance(s, dict)} if ctx and ctx["states"] else None
+    prov_ids = {c.get("id") for c in cities if isinstance(c, dict) and c.get("unit_level") == "province"}
     for c in cities:
         what = f"cities.json {c.get('id')} {c.get('name')}"
         if not (is_num(c.get("x")) and is_num(c.get("y"))):
@@ -333,7 +334,7 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS, dig
         if not (isinstance(c.get("metro"), bool) and isinstance(c.get("capital"), bool)):
             r.fail(f"{what}: metro and capital must be true/false")
         _check_econ(r, what, c, yield_keys)
-        _check_city_view(r, what, c, ctx, set(ids), digits)
+        _check_city_view(r, what, c, ctx, set(ids), digits, prov_ids)
         if r.count("FAIL") - fails_before > 20:
             r.fail("cities.json: too many errors, stopping")
             return
@@ -343,7 +344,7 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS, dig
              f"ranks are 1..N permutations")
 
 
-def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set, digits: int) -> None:
+def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set, digits: int, prov_ids: set = frozenset()) -> None:
     """counties, footprint, pop_series, peers of one city (ranks are checked across cities)."""
     fp = c.get("footprint")
     if not (isinstance(fp, list) and fp and all(is_int(v) for v in fp) and fp == sorted(set(fp))):
@@ -365,10 +366,13 @@ def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set, 
     if not (isinstance(peers, list) and len(peers) == n_peers and len(set(peers)) == len(peers)
             and c.get("id") not in peers and set(peers) <= ids):
         r.fail(f"{what}: peers must be {n_peers} distinct other city ids, got {peers!r}"[:200])
+    elif prov_ids and set(peers) & prov_ids:
+        r.fail(f"{what}: peers must not include provincial-level aggregate units {sorted(set(peers) & prov_ids)}")
 
 
 def _check_city_ranks(r: Report, cities: list, keys: list) -> None:
-    """ranks: exactly `keys`; per key the non-null ranks are a permutation of 1..N, null exactly where the value is."""
+    """ranks: exactly `keys`; per key the non-null ranks of city-level units are a permutation of 1..N,
+    null where the value is null or unit_level == 'province'."""
     def value(c, k):
         if k == "gdp_per_capita":
             if is_num(c.get("gdp_per_capita_official")):
@@ -381,8 +385,13 @@ def _check_city_ranks(r: Report, cities: list, keys: list) -> None:
     if bad:
         r.fail(f"cities.json ranks: must have exactly {keys} ({_sample(bad)})")
         return
+    rankable = [c for c in rows if c.get("unit_level") != "province"]
+    prov_rows = [c for c in rows if c.get("unit_level") == "province"]
     for k in keys:
-        ranked = [(c["ranks"][k], value(c, k), c.get("id")) for c in rows]
+        bad_prov = [c.get("id") for c in prov_rows if c["ranks"][k] is not None]
+        if bad_prov:
+            r.fail(f"cities.json ranks.{k}: provincial-level units must have null rank ({_sample(bad_prov)})")
+        ranked = [(c["ranks"][k], value(c, k), c.get("id")) for c in rankable]
         mismatch = [i for rk, v, i in ranked if (rk is None) != (v is None)]
         have = sorted((rk, v) for rk, v, _ in ranked if is_int(rk) and is_num(v))
         if mismatch:
