@@ -78,7 +78,8 @@ uv run python -m unittest discover -s tests
 
 - **[@hukAI-lab](https://github.com/hukAI-lab)** — 项目发起人、产品策划、人工验收与仓库维护者
 - **Antigravity (Google DeepMind)** — 工程实现代理：中国数据管线构建、前端交互与地图渲染改造、自动化回归测试与发布部署
-- **GPT (OpenAI)** — 独立评审与质检协作：多轮统计口径核验、回归复测与边界缺陷审计
+- **GPT / Codex (OpenAI)** — 独立评审与质检协作：多轮统计口径核验、回归复测与边界缺陷审计
+- **Claude Opus (Anthropic)** — 独立盲测审计：全站 40 场景自动化浏览器巡检与 `v1.0.2` 缺陷定位
 
 ---
 
